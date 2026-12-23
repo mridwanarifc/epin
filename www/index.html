@@ -38,6 +38,7 @@
           <input id="loginPassword" class="input-field" type="password" placeholder="••••••••" required />
         </div>
         <button type="submit" class="btn btn-primary" style="margin-top:8px;">Masuk</button>
+        <div style="text-align:center;margin-top:12px;"><button type="button" class="link-btn" onclick="openModal('modalReset')">Lupa kata sandi?</button></div>
       </form>
 
       <div class="auth-footer">
@@ -71,7 +72,7 @@
         </div>
         <div class="form-group">
           <label class="form-label">Kata Sandi</label>
-          <input id="regPassword" class="input-field" type="password" placeholder="Minimal 4 karakter" required />
+          <input id="regPassword" class="input-field" type="password" placeholder="Minimal 6 karakter" required />
         </div>
         <div class="form-group">
           <label class="form-label">Konfirmasi Kata Sandi</label>
@@ -100,7 +101,6 @@
           </div>
         </div>
         <div style="display:flex;gap:8px;">
-          <button class="icon-btn" onclick="manualSync()" title="Sinkron Google Sheet">🔄</button>
           <button class="icon-btn" onclick="openModal('modalSettings')" title="Pengaturan">⚙️</button>
         </div>
       </div>
@@ -227,6 +227,9 @@
           </div>
         </div>
 
+        <label id="groupRepeat" style="display:flex;gap:8px;align-items:center;font-size:13px;margin:0 2px 14px;">
+          <input id="txRepeat" type="checkbox" /> <span>Ulangi setiap bulan</span>
+        </label>
         <button type="submit" id="btnSaveTx" class="btn btn-primary">Simpan Transaksi</button>
       </form>
     </section>
@@ -381,11 +384,15 @@
     <section id="screen-tagihan" class="screen">
       <div class="top-bar">
         <button class="icon-btn" onclick="navigate('dashboard')">←</button>
-        <div class="top-bar-title">Tagihan Rutin</div>
+        <div class="top-bar-title">Tagihan & Rutin</div>
         <div style="width:36px"></div>
       </div>
       <button class="btn btn-primary" style="margin-bottom:14px" onclick="openBillModal()">+ Tambah Tagihan</button>
       <div id="billList"></div>
+      <div class="card">
+        <div class="card-title" style="margin-bottom:8px;">Transaksi Rutin</div>
+        <div id="recurringList"></div>
+      </div>
     </section>
 
     <!-- BOTTOM NAV -->
@@ -485,11 +492,13 @@
         <button class="icon-btn ghost" onclick="closeModal('modalSettings')">✕</button>
       </div>
       <p id="syncStatus" class="tx-sub" style="margin-bottom:10px;"></p>
-      <button type="button" id="btnSync" class="btn btn-primary" style="margin-bottom:10px;" onclick="manualSync()">Sinkronkan Sekarang</button>
-      <a id="sheetLink" class="btn btn-outline" target="_blank" rel="noopener" style="text-decoration:none;margin-bottom:10px;">Buka Google Sheet</a>
       <button type="button" class="btn btn-outline" style="margin-bottom:10px;" onclick="closeModal('modalSettings'); openModal('modalWallets');">
         👛 Kelola Dompet / Akun
       </button>
+      <button type="button" class="btn btn-outline" style="margin-bottom:10px;" onclick="closeModal('modalSettings'); openModal('modalPassword');">🔑 Ganti Kata Sandi</button>
+      <button type="button" class="btn btn-outline" style="margin-bottom:10px;" onclick="backupData()">💾 Cadangkan Data</button>
+      <button type="button" class="btn btn-outline" style="margin-bottom:10px;" onclick="document.getElementById('restoreFile').click()">📂 Pulihkan Data</button>
+      <input id="restoreFile" type="file" accept=".json,application/json" style="display:none" onchange="restoreData(this)" />
       <button class="btn btn-danger" onclick="handleLogout()">Keluar Akun</button>
     </div>
   </div>
@@ -524,6 +533,33 @@
         <div class="form-group"><label class="form-label">Kategori</label><select id="billCategory" class="select-field"></select></div>
         <div class="form-group"><label class="form-label">Bayar dari</label><select id="billWallet" class="select-field"></select></div>
         <button type="submit" class="btn btn-primary">Simpan Tagihan</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL GANTI KATA SANDI -->
+  <div id="modalPassword" class="modal-backdrop">
+    <div class="modal-sheet">
+      <div class="card-header"><div class="card-title">Ganti Kata Sandi</div><button class="icon-btn ghost" onclick="closeModal('modalPassword')">✕</button></div>
+      <form onsubmit="changePassword(event)">
+        <div class="form-group"><label class="form-label">Kata sandi lama</label><input id="pwOld" class="input-field" type="password" required /></div>
+        <div class="form-group"><label class="form-label">Kata sandi baru</label><input id="pwNew" class="input-field" type="password" minlength="6" required /></div>
+        <div class="form-group"><label class="form-label">Ulangi kata sandi baru</label><input id="pwConfirm" class="input-field" type="password" required /></div>
+        <button type="submit" class="btn btn-primary">Simpan</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL LUPA KATA SANDI -->
+  <div id="modalReset" class="modal-backdrop">
+    <div class="modal-sheet">
+      <div class="card-header"><div class="card-title">Lupa Kata Sandi</div><button class="icon-btn ghost" onclick="closeModal('modalReset')">✕</button></div>
+      <form onsubmit="resetPassword(event)">
+        <div class="form-group"><label class="form-label">Email akun</label><input id="resetEmail" class="input-field" type="email" required /></div>
+        <button type="button" class="btn btn-outline" style="margin-bottom:14px;" onclick="requestReset()">Kirim Kode ke Email</button>
+        <div class="form-group"><label class="form-label">Kode 6 angka</label><input id="resetCode" class="input-field" inputmode="numeric" maxlength="6" required /></div>
+        <div class="form-group"><label class="form-label">Kata sandi baru</label><input id="resetNew" class="input-field" type="password" minlength="6" required /></div>
+        <button type="submit" class="btn btn-primary">Simpan Kata Sandi Baru</button>
       </form>
     </div>
   </div>

@@ -8,24 +8,21 @@ window.EPIN_DB = (function () {
   const KEY = 'epin_store_v4';
   const OLD_KEY = 'epin_store_v3';
   const DEFAULT_WALLETS = ['Rekening Bank BCA', 'Rekening Bank Mandiri', 'Dompet Tunai', 'E-Wallet (GoPay/OVO/DANA)', 'Tabungan'];
-  const KINDS = {
-    transaksi: { add: 'addTransaksi', del: 'deleteTransaksi' },
-    anggaran: { add: 'addAnggaran', del: 'deleteAnggaran' },
-    tabungan: { add: 'addTabungan', del: 'deleteTabungan' }
-  };
+  const KINDS = ['transaksi', 'anggaran', 'tabungan', 'tagihan', 'rutin'];
   const CATEGORY_ALIAS = { 'Transportasi & Bensin': 'Transportasi', 'Tagihan': 'Tagihan & Utilitas', 'Belanja & Hiburan': 'Hiburan' };
 
-  let root = { session: null, users: [], data: {}, sheetOwner: '' };
+  let root = { session: null, users: [], data: {} };
   let listener = () => {};
   let chain = Promise.resolve();
 
   const scriptUrl = () => ((window.EPIN_CONFIG && window.EPIN_CONFIG.APPS_SCRIPT_URL) || '').trim();
-  const emptyData = () => ({ transaksi: [], anggaran: [], tabungan: [], tagihan: [], wallets: [...DEFAULT_WALLETS], queue: [], synced: false });
+  const emptyData = () => ({ transaksi: [], anggaran: [], tabungan: [], tagihan: [], rutin: [], wallets: [...DEFAULT_WALLETS], queue: [], synced: false });
   const save = () => localStorage.setItem(KEY, JSON.stringify(root));
   const currentKey = () => (root.session ? String(root.session.email).toLowerCase() : '');
 
   function dataFor(key) {
     if (!root.data[key]) root.data[key] = emptyData();
+    if (!root.data[key].rutin) root.data[key].rutin = [];
     return root.data[key];
   }
 
@@ -43,7 +40,9 @@ window.EPIN_DB = (function () {
   const normalize = {
     transaksi: t => ({ ...t, nominal: Number(t.nominal) || 0, tanggal: localDate(t.tanggal), kategori: category(t.kategori) }),
     anggaran: a => ({ ...a, batas: Number(a.batas) || 0, kategori: category(a.kategori) }),
-    tabungan: s => ({ ...s, terkumpul: Number(s.terkumpul) || 0, target: Number(s.target) || 0 })
+    tabungan: s => ({ ...s, terkumpul: Number(s.terkumpul) || 0, target: Number(s.target) || 0 }),
+    tagihan: b => ({ ...b, nominal: Number(b.nominal) || 0, hari: Number(b.hari) || 1 }),
+    rutin: r => ({ ...r, nominal: Number(r.nominal) || 0, hari: Number(r.hari) || 1, terakhir: localDate(r.terakhir).slice(0, 7) })
   };
 
   async function hashPassword(password, salt) {
@@ -68,9 +67,8 @@ window.EPIN_DB = (function () {
       root.session = old.session || null;
       const owner = String((old.session && old.session.email) || (root.users[0] && root.users[0].email) || '_legacy').toLowerCase();
       const d = dataFor(owner);
-      for (const k of Object.keys(KINDS)) d[k] = (old[k] || []).map(normalize[k]);
+      for (const k of KINDS) d[k] = (old[k] || []).map(normalize[k]);
       if (Array.isArray(old.wallets) && old.wallets.length) d.wallets = old.wallets;
-      if (owner !== '_legacy') root.sheetOwner = owner;
       save();
       localStorage.removeItem(OLD_KEY); // berisi kata sandi teks biasa
     } catch (e) {
@@ -83,22 +81,31 @@ window.EPIN_DB = (function () {
     if (user) {
       const key = currentKey();
       if (root.data._legacy) { root.data[key] = root.data._legacy; delete root.data._legacy; }
-      if (!root.sheetOwner) root.sheetOwner = key;
     }
     save();
   }
 
-  // Satu Google Sheet = satu akun, agar data akun lain di HP ini tidak tercampur
-  const canSync = () => Boolean(scriptUrl() && root.session && root.sheetOwner === currentKey());
+  const account = () => root.users.find(u => String(u.email).toLowerCase() === currentKey());
+  const token = () => (account() && account().token) || '';
+  const canSync = () => Boolean(scriptUrl() && token());
+
+  // Data dari versi sebelumnya: sinkron ulang penuh, operasi lama yang tak dikenal server dibuang
+  function upgrade(d) {
+    if (d.v === 2) return;
+    d.v = 2;
+    d.synced = false;
+    d.queue = d.queue.filter(o => o.type === 'upsert' || o.type === 'delete');
+    d.tagihan.forEach(item => d.queue.push({ type: 'upsert', kind: 'tagihan', id: String(item.id), item: { ...item } }));
+  }
 
   async function api(payload) {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 20000);
+    const timer = setTimeout(() => ctrl.abort(), 30000);
     try {
-      const res = payload
-        ? await fetch(scriptUrl(), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload), signal: ctrl.signal })
-        : await fetch(scriptUrl() + '?action=getAll', { signal: ctrl.signal });
-      return await res.json();
+      const res = await fetch(scriptUrl(), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload), signal: ctrl.signal });
+      const json = await res.json();
+      // Backend lama tidak mengirim api:3; jangan kirim atau timpa data apa pun
+      return json && json.api === 3 ? json : { status: 'error', code: 'oldBackend' };
     } catch (e) {
       console.warn('Google Sheet tidak terjangkau:', e);
       return null;
@@ -107,33 +114,19 @@ window.EPIN_DB = (function () {
     }
   }
 
-  async function send(op) {
-    if (op.type === 'topup') {
-      const r = await api({ action: 'topupTabungan', id: op.id, nominal: op.nominal });
-      return Boolean(r && r.status === 'ok');
-    }
-    const k = KINDS[op.kind];
-    // Ubah = hapus + tambah. Operasi tetap di antrean sampai "tambah" berhasil.
-    // Kiriman ulang juga menghapus dulu supaya tidak dobel.
-    const mustDelete = op.type === 'delete' || op.replace || op.tried;
-    op.tried = true;
-    save();
-    if (mustDelete) {
-      const r = await api({ action: k.del, id: op.id });
-      if (!r) return false;
-      if (op.type === 'delete') return true;
-    }
-    const r = await api({ action: k.add, ...op.item });
-    return Boolean(r && r.status === 'ok');
-  }
+  let lastError = '';
 
-  async function drain(key) {
+  async function drain(key, auth) {
     const d = dataFor(key);
     while (d.queue.length) {
-      const op = d.queue[0];
-      if (!(await send(op))) return false;
-      const i = d.queue.indexOf(op);
-      if (i !== -1) d.queue.splice(i, 1);
+      const ops = d.queue.slice(0, 25);
+      const r = await api({ action: 'batch', token: auth, ops: ops.map(o => ({ type: o.type, kind: o.kind, id: o.id, item: o.item })) });
+      if (!r || r.status !== 'ok') {
+        lastError = !r ? 'offline' : r.code || 'server';
+        return false;
+      }
+      // Operasi yang diganti selagi dikirim adalah objek baru, jadi tetap ada di antrean
+      d.queue = d.queue.filter(o => !ops.includes(o));
       save();
       listener();
     }
@@ -144,43 +137,45 @@ window.EPIN_DB = (function () {
 
   function flush() {
     if (!canSync()) return Promise.resolve(true);
-    const key = currentKey();
-    return locked(() => drain(key)).then(ok => { listener(); return ok; });
+    const key = currentKey(), auth = token();
+    return locked(() => drain(key, auth)).then(ok => { listener(); return ok; });
   }
 
+  // Antrean tetap disimpan walau belum tersambung, dikirim setelah login ke server
   function enqueue(op) {
-    if (!canSync()) return;
+    if (!root.session) return;
     const d = dataFor(currentKey());
-    if (op.type !== 'topup') {
-      const older = d.queue.filter(o => o.kind === op.kind && o.id === op.id);
-      if (op.type === 'upsert') op.replace = op.replace || older.some(o => o.replace || o.tried);
-      d.queue = d.queue.filter(o => !older.includes(o));
-    }
+    d.queue = d.queue.filter(o => !(o.kind === op.kind && o.id === op.id));
     d.queue.push(op);
     save();
     flush();
   }
 
-  const upsert = (kind, item, replace) => enqueue({ type: 'upsert', kind, id: String(item.id), item: { ...item }, replace: Boolean(replace) });
+  const upsert = (kind, item) => enqueue({ type: 'upsert', kind, id: String(item.id), item: { ...item } });
   const remove = (kind, id) => enqueue({ type: 'delete', kind, id: String(id) });
-  const topup = (id, nominal) => enqueue({ type: 'topup', kind: 'topup', id: String(id), nominal });
+  const saveWallets = () => enqueue({ type: 'upsert', kind: 'wallets', id: 'wallets', item: [...dataFor(currentKey()).wallets] });
 
   function sync() {
     if (!canSync()) return Promise.resolve({ ok: false, reason: 'local' });
-    const key = currentKey();
+    const key = currentKey(), auth = token();
     return locked(async () => {
       const d = dataFor(key);
-      if (!(await drain(key))) return { ok: false, reason: 'offline' };
-      const json = await api();
-      if (!json || json.status !== 'ok' || !Array.isArray(json.transaksi)) return { ok: false, reason: 'offline' };
-      for (const kind of Object.keys(KINDS)) {
-        if (!Array.isArray(json[kind])) continue;
-        const remote = json[kind].map(normalize[kind]);
-        const ids = new Set(remote.map(x => String(x.id)));
-        // Sinkron pertama: data yang hanya ada di HP diunggah, bukan ditimpa
+      upgrade(d);
+      const failed = () => ({ ok: false, reason: lastError });
+      // Sinkron pertama: unduh dulu, baru kirim
+      if (d.synced && !(await drain(key, auth))) return failed();
+      const json = await api({ action: 'getAll', token: auth });
+      if (!json || json.status !== 'ok') { lastError = !json ? 'offline' : json.code || 'server'; return failed(); }
+      for (const kind of KINDS) {
+        const remote = (json[kind] || []).map(normalize[kind]);
+        const byId = new Map(remote.map(x => [String(x.id), x]));
         if (!d.synced) {
-          d[kind].filter(x => !ids.has(String(x.id))).forEach(item => {
-            d.queue.push({ type: 'upsert', kind, id: String(item.id), item: { ...item } });
+          d[kind].forEach(local => {
+            const match = byId.get(String(local.id));
+            // Backend lama tidak menyimpan dompet tujuan; pulihkan dari HP
+            const repair = match && kind === 'transaksi' && !match.akun_tujuan && local.akun_tujuan;
+            if (repair) match.akun_tujuan = local.akun_tujuan;
+            if (!match || repair) d.queue.push({ type: 'upsert', kind, id: String(local.id), item: { ...(match || local) } });
           });
         }
         let merged = remote;
@@ -190,18 +185,52 @@ window.EPIN_DB = (function () {
         });
         d[kind] = merged;
       }
+      const pendingWallets = d.queue.some(o => o.kind === 'wallets');
+      const before = JSON.stringify(json.wallets);
+      if (Array.isArray(json.wallets) && !pendingWallets) {
+        d.wallets = d.synced ? json.wallets : [...new Set([...json.wallets, ...d.wallets])];
+      }
       d.transaksi.forEach(t => {
         [t.akun, t.akun_tujuan].forEach(w => { if (w && !d.wallets.includes(w)) d.wallets.push(w); });
       });
+      if (!pendingWallets && JSON.stringify(d.wallets) !== before) {
+        d.queue.push({ type: 'upsert', kind: 'wallets', id: 'wallets', item: [...d.wallets] });
+      }
       d.synced = true;
       save();
-      const ok = await drain(key);
-      return { ok, reason: ok ? '' : 'offline' };
+      return (await drain(key, auth)) ? { ok: true } : failed();
     }).then(r => { listener(); return r; });
   }
 
+  async function setCredentials(user, password, newToken) {
+    Object.assign(user, await hashPassword(password), { token: newToken, remotePending: false });
+    save();
+  }
+
+  // Pulihkan cadangan: digabung berdasarkan ID, tidak menghapus apa pun
+  function restore(backup) {
+    let count = 0;
+    const d = dataFor(currentKey());
+    for (const kind of KINDS) {
+      (Array.isArray(backup[kind]) ? backup[kind] : []).forEach(raw => {
+        if (!raw || !raw.id) return;
+        const item = normalize[kind](raw);
+        d[kind] = d[kind].filter(x => String(x.id) !== String(item.id)).concat(item);
+        d.queue = d.queue.filter(o => !(o.kind === kind && o.id === String(item.id)));
+        d.queue.push({ type: 'upsert', kind, id: String(item.id), item: { ...item } });
+        count++;
+      });
+    }
+    const names = (Array.isArray(backup.wallets) ? backup.wallets : []).filter(w => typeof w === 'string');
+    d.wallets = [...new Set([...d.wallets, ...names])];
+    save();
+    saveWallets();
+    return count;
+  }
+
   return {
-    DEFAULT_WALLETS, init, save, setSession, hashPassword, canSync, api, upsert, remove, topup, flush, sync,
+    setCredentials, restore, account,
+    DEFAULT_WALLETS, init, save, setSession, hashPassword, canSync, api, upsert, remove, saveWallets, flush, sync,
     hasRemote: () => Boolean(scriptUrl()),
     get session() { return root.session; },
     get users() { return root.users; },

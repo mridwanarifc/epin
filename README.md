@@ -3,15 +3,12 @@
 Project ini sudah dikonfigurasi dengan **Capacitor + GitHub Actions** agar Anda bisa langsung mendapatkan file **`.apk`** tanpa perlu menginstal Android Studio di komputer.
 
 ## 1. Hubungkan ke Google Sheet Anda
-Spreadsheet ID Anda sudah dipasang di `google-apps-script/Code.gs` dan `www/assets/js/config.js`:
-`1svM9g4JmkN0DZuEjZ1_JdOjVtRh6VZESZ7EsrKfWwu0`
-
-1. Buka Google Sheet Anda → **Ekstensi → Apps Script**.
-2. Tempel isi file `google-apps-script/Code.gs`, lalu jalankan fungsi `setupSheets()` sekali.
-3. Klik **Terapkan (Deploy) → Deployment Baru → Aplikasi Web**.
-   - *Execute as*: **Me (Saya)**
-   - *Who has access*: **Anyone (Siapa saja)**
-4. Salin **URL Aplikasi Web** yang muncul, lalu tempelkan ke `APPS_SCRIPT_URL` di file `www/assets/js/config.js`.
+1. Buat salinan Google Sheet sebagai cadangan.
+2. **Ekstensi → Apps Script**, ganti isi `Code.gs` dengan `google-apps-script/Code.gs`.
+3. Jalankan `setupSheets()` sekali dan setujui izinnya (termasuk kirim email untuk "lupa kata sandi").
+4. **Deploy → Manage deployments → ikon pensil → Version: New version → Deploy**. URL tetap sama, jadi `config.js` tidak perlu diubah. Arsipkan deployment lain kalau ada.
+5. Daftar atau masuk di aplikasi.
+6. Untuk mengambil data versi lama: isi `EMAIL_PEMILIK` di `Code.gs`, simpan, jalankan `klaimDataLama()`. Data muncul otomatis saat aplikasi dibuka.
 
 ## 2. Cara Mendapatkan File `.apk` dari GitHub
 1. Ekstrak file ZIP ini dan upload **semua file & foldernya** (termasuk `.github/workflows/build-apk.yml`) ke repository GitHub Anda.
@@ -28,3 +25,11 @@ npx cap sync android
 npx cap open android
 ```
 Lalu di Android Studio pilih **Build → Build Bundle(s) / APK(s) → Build APK(s)**.
+
+## 4. Kunci tanda tangan tetap (disarankan)
+Tanpa ini, setiap build memakai kunci baru sehingga APK baru tidak bisa menimpa yang lama.
+```bash
+keytool -genkeypair -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=E-Pin"
+base64 -w0 debug.keystore
+```
+Simpan hasil `base64` sebagai secret `DEBUG_KEYSTORE_BASE64` di **Settings → Secrets and variables → Actions**. Jangan unggah file kuncinya ke repository.

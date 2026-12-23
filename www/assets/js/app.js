@@ -15,6 +15,7 @@
   };
 
   const data = () => DB.data();
+  const nativeApp = () => Boolean(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
   const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const formatRp = n => 'Rp ' + Math.round(Number(n || 0)).toLocaleString('id-ID');
   const icon = c => ICONS[c] || '💳';
@@ -84,6 +85,7 @@
     if (walletNameTaken(name)) return showToast('Nama dompet sudah ada');
     data().wallets.push(name);
     DB.save();
+    DB.saveWallets();
     $('newWalletName').value = '';
     refresh();
     showToast(`Dompet "${name}" ditambahkan`);
@@ -99,10 +101,11 @@
       if (t.akun !== old && t.akun_tujuan !== old) return;
       if (t.akun === old) t.akun = name;
       if (t.akun_tujuan === old) t.akun_tujuan = name;
-      DB.upsert('transaksi', t, true);
+      DB.upsert('transaksi', t);
     });
-    d.tagihan.forEach(b => { if (b.akun === old) b.akun = name; });
+    d.tagihan.forEach(b => { if (b.akun === old) { b.akun = name; DB.upsert('tagihan', b); } });
     DB.save();
+    DB.saveWallets();
     refresh();
   }
 
@@ -114,6 +117,7 @@
     if (!confirm(`Hapus dompet "${name}"?`)) return;
     d.wallets = d.wallets.filter(w => w !== name);
     DB.save();
+    DB.saveWallets();
     refresh();
   }
 
@@ -146,6 +150,8 @@
   };
 
   window.openModal = function (id) {
+    if (id === 'modalPassword' && !DB.canSync()) return showToast(SYNC_ERRORS.local);
+    if (id === 'modalReset') $('resetEmail').value = $('loginIdentifier').value.includes('@') ? $('loginIdentifier').value : '';
     if (id === 'modalWallets') renderWalletManager();
     $(id).classList.add('open');
     if (id === 'modalSettings') renderSyncStatus();
@@ -153,27 +159,38 @@
   window.closeModal = id => $(id).classList.remove('open');
 
   /* ---------- Akun & sinkron ---------- */
-  async function syncNow(announce) {
-    if (!DB.canSync()) {
-      if (announce) showToast('Akun ini tersimpan di HP saja. Google Sheet terhubung ke akun lain.');
-      return;
+  const SYNC_ERRORS = {
+    offline: 'Tidak ada koneksi. Data aman di HP dan akan dikirim ulang.',
+    auth: 'Sesi berakhir. Silakan masuk lagi.',
+    oldBackend: 'Server belum diperbarui (Code.gs).',
+    server: 'Server sedang bermasalah. Akan dicoba lagi.',
+    local: 'Belum tersambung. Keluar lalu masuk lagi saat online.'
+  };
+
+  let syncing = false, lastNotice = '';
+  async function syncNow() {
+    if (syncing || !DB.session || !DB.canSync()) return renderSyncStatus();
+    syncing = true;
+    try {
+      const r = await DB.sync();
+      if (!r.ok && r.reason === 'auth') {
+        window.handleLogout();
+        return showToast(SYNC_ERRORS.auth);
+      }
+      if (r.ok) runRecurring();
+      else if (r.reason !== lastNotice) showToast(SYNC_ERRORS[r.reason] || SYNC_ERRORS.server);
+      lastNotice = r.ok ? '' : r.reason;
+      if (DB.session) { refresh(); scheduleReminders(data().tagihan.length > 0); }
+    } finally {
+      syncing = false;
     }
-    if (announce) showToast('Menyinkronkan...');
-    const r = await DB.sync();
-    refresh();
-    if (!r.ok) showToast('Gagal sinkron. Data aman di HP dan akan dikirim ulang.');
-    else if (announce) showToast('Sinkronisasi selesai');
   }
-  window.manualSync = () => syncNow(true);
 
   function renderSyncStatus() {
-    if (!$('syncStatus')) return;
-    const mine = DB.canSync();
+    if (!DB.session) return;
     const pending = data().queue.length;
-    $('syncStatus').textContent = !mine ? 'Akun ini tersimpan di HP saja.'
-      : pending ? `${pending} perubahan menunggu dikirim ke Google Sheet.` : 'Semua perubahan sudah terkirim.';
-    $('btnSync').style.display = mine ? '' : 'none';
-    $('sheetLink').style.display = mine ? '' : 'none';
+    $('syncStatus').textContent = !DB.canSync() ? SYNC_ERRORS.local
+      : pending ? `Sinkron otomatis: ${pending} perubahan menunggu dikirim.` : 'Sinkron otomatis aktif. Semua perubahan sudah terkirim.';
   }
 
   window.handleRegister = function (e) {
@@ -184,26 +201,26 @@
       const telepon = $('regTelepon').value.trim();
       const pass = $('regPassword').value;
       if (!nama || !email || !pass) return showToast('Lengkapi semua field wajib');
-      if (pass.length < 4) return showToast('Kata sandi minimal 4 karakter');
+      if (pass.length < 6) return showToast('Kata sandi minimal 6 karakter');
       if (pass !== $('regConfirm').value) return showToast('Konfirmasi kata sandi tidak cocok');
       if (DB.users.some(u => u.email === email)) return showToast('Email sudah terdaftar, silakan masuk');
 
-      const user = { id: newId('USR'), nama, email, telepon, ...(await DB.hashPassword(pass)), remotePending: true };
+      showToast('Mendaftarkan akun...');
+      const r = await DB.api({ action: 'register', nama, email, telepon, password: pass });
+      if (r && r.code === 'exists') return showToast('Email sudah terdaftar, silakan masuk');
+      const online = Boolean(r && r.status === 'ok');
+      const user = {
+        id: online ? r.user.id : newId('USR'), nama, email, telepon, ...(await DB.hashPassword(pass)),
+        token: online ? r.token : '', remotePending: !online
+      };
       DB.users.push(user);
       DB.setSession(user);
       e.target.reset();
       navigate('dashboard');
-      showToast('Akun berhasil dibuat');
-      await pushAccount(user, pass);
-      await syncNow(false);
+      if (online) await syncNow();
+      else showToast('Akun dibuat di HP. Masuk lagi saat online untuk menyambungkan.');
     });
   };
-
-  async function pushAccount(user, password) {
-    if (!user.remotePending || !DB.hasRemote()) return;
-    const r = await DB.api({ action: 'register', nama: user.nama, email: user.email, telepon: user.telepon, password });
-    if (r) { user.remotePending = false; DB.save(); }
-  }
 
   window.handleLogin = function (e) {
     e.preventDefault();
@@ -214,30 +231,36 @@
       showToast('Memeriksa akun...');
 
       let user = DB.users.find(u => u.email === identifier || (u.telepon && u.telepon === identifier));
-      let verified = false;
-      if (user) verified = (await DB.hashPassword(password, user.salt)).hash === user.hash;
+      const localOk = Boolean(user) && (await DB.hashPassword(password, user.salt)).hash === user.hash;
 
-      if (!verified) {
-        const r = DB.hasRemote() ? await DB.api({ action: 'login', identifier, password }) : null;
-        if (!r || r.status !== 'ok' || !r.user) {
-          return showToast(r ? 'Akun belum terdaftar atau kata sandi salah' : 'Tidak bisa menghubungi server dan akun tidak cocok di HP ini');
-        }
-        const email = String(r.user.email || identifier).toLowerCase();
+      let r = await DB.api({ action: 'login', identifier, password });
+      // Akun yang baru ada di HP: daftarkan ke server
+      if (r && r.code === 'auth' && localOk && user.remotePending) {
+        r = await DB.api({ action: 'register', nama: user.nama, email: user.email, telepon: user.telepon, password });
+      }
+
+      if (r && r.status === 'ok') {
+        const email = String(r.user.email).toLowerCase();
         user = DB.users.find(u => u.email === email);
-        if (!user) { user = { id: r.user.id || newId('USR'), email }; DB.users.push(user); }
-        Object.assign(user, { nama: r.user.nama || user.nama || email, telepon: String(r.user.telepon || user.telepon || ''), remotePending: false }, await DB.hashPassword(password));
+        if (!user) { user = { email }; DB.users.push(user); }
+        Object.assign(user, { id: r.user.id, nama: r.user.nama, telepon: String(r.user.telepon || ''), token: r.token, remotePending: false }, await DB.hashPassword(password));
+      } else if (!localOk || (r && r.code === 'limit') || (r && r.code === 'auth' && !user.remotePending)) {
+        return showToast(!r ? 'Tidak ada koneksi dan akun tidak cocok di HP ini'
+          : r.code === 'oldBackend' ? SYNC_ERRORS.oldBackend
+          : r.code === 'limit' ? 'Terlalu banyak percobaan. Coba lagi 10 menit lagi.'
+          : 'Akun belum terdaftar atau kata sandi salah');
       }
 
       DB.setSession(user);
       $('loginPassword').value = '';
       navigate('dashboard');
       showToast('Selamat datang, ' + user.nama);
-      await pushAccount(user, password);
-      await syncNow(false);
+      await syncNow();
     });
   };
 
   window.handleLogout = function () {
+    cancelReminders();
     DB.setSession(null);
     closeModal('modalSettings');
     navigate('login');
@@ -391,6 +414,8 @@
     $('txNominal').value = '';
     $('txCatatan').value = '';
     $('txTanggal').value = today();
+    $('txRepeat').checked = false;
+    $('groupRepeat').style.display = '';
     showType('Pemasukan');
     populateWalletOptions();
   }
@@ -403,6 +428,8 @@
     $('editTxId').value = tx.id;
     $('catatTitle').textContent = 'Ubah Transaksi';
     $('btnSaveTx').textContent = 'Perbarui Transaksi';
+    $('txRepeat').checked = false;
+    $('groupRepeat').style.display = 'none';
     showType(tx.tipe, tx.kategori);
     populateWalletOptions(tx.akun, tx.akun_tujuan);
     setMoney('txNominal', tx.nominal);
@@ -418,7 +445,7 @@
     const target = m && data().tabungan.find(s => String(s.id) === m[1]);
     if (!target || !delta) return;
     target.terkumpul = Math.max(0, Number(target.terkumpul || 0) + delta);
-    DB.upsert('tabungan', target, true);
+    DB.upsert('tabungan', target);
   }
 
   function addTx(tx) {
@@ -452,10 +479,11 @@
       const delta = topupAmount(tx) - topupAmount(list[i]);
       list[i] = tx;
       DB.save();
-      DB.upsert('transaksi', tx, true);
+      DB.upsert('transaksi', tx);
       adjustTarget(tx.id, delta);
     } else {
       addTx(tx);
+      if ($('txRepeat').checked) createRecurring(tx);
     }
     resetCatatForm(); // mencegah simpan dobel
     navigate('dashboard');
@@ -528,7 +556,7 @@
     if (item) Object.assign(item, { kategori, batas });
     else { item = { id: newId('BG'), kategori, batas, periode: currentMonth() }; list.push(item); }
     DB.save();
-    DB.upsert('anggaran', item, Boolean(id));
+    DB.upsert('anggaran', item);
     closeModal('modalAnggaran');
     $('bgId').value = '';
     $('bgBatas').value = '';
@@ -587,7 +615,7 @@
     if (item) Object.assign(item, { nama, target, deadline });
     else { item = { id: newId('SV'), nama, terkumpul: 0, target, deadline, ikon: '🎯' }; data().tabungan.push(item); }
     DB.save();
-    DB.upsert('tabungan', item, Boolean(id));
+    DB.upsert('tabungan', item);
     closeModal('modalTabungan');
     $('svId').value = '';
     $('svNama').value = '';
@@ -616,14 +644,14 @@
     addTx({ id: `TP_${item.id}_${Date.now()}`, tipe: 'Transfer', nominal, tanggal: today(), kategori: 'Transfer', akun: source, akun_tujuan: 'Tabungan', catatan: 'Nabung: ' + item.nama });
     item.terkumpul = Number(item.terkumpul || 0) + nominal;
     DB.save();
-    DB.topup(item.id, nominal);
+    DB.upsert('tabungan', item);
     $('topupNominal').value = '';
     closeModal('modalTopup');
     renderTabungan();
     showToast(`Berhasil nabung ${formatRp(nominal)}`);
   };
 
-  /* ---------- Tagihan rutin (tersimpan di HP) ---------- */
+  /* ---------- Tagihan rutin ---------- */
   const billTxPrefix = b => `BILL_${b.id}_${currentMonth()}`;
   const billPaid = b => data().transaksi.some(t => String(t.id).startsWith(billTxPrefix(b)));
   function billDaysLeft(b) {
@@ -635,6 +663,7 @@
   const findBill = id => data().tagihan.find(b => b.id === id);
 
   function renderTagihan() {
+    renderRecurring();
     const list = [...data().tagihan].sort((a, b) => a.hari - b.hari);
     $('billList').innerHTML = list.length ? list.map(b => {
       const paid = billPaid(b);
@@ -674,8 +703,10 @@
     const i = list.findIndex(b => b.id === bill.id);
     if (i === -1) list.push(bill); else list[i] = bill;
     DB.save();
+    DB.upsert('tagihan', bill);
     closeModal('modalBill');
     renderTagihan();
+    scheduleReminders(true);
   };
 
   function payBill(id) {
@@ -683,7 +714,178 @@
     if (!b || billPaid(b) || !confirm(`Catat pembayaran ${b.nama} ${formatRp(b.nominal)} dari ${b.akun}?`)) return;
     addTx({ id: `${billTxPrefix(b)}_${Date.now()}`, tipe: 'Pengeluaran', nominal: b.nominal, tanggal: today(), kategori: b.kategori, akun: b.akun, akun_tujuan: '', catatan: b.nama });
     renderTagihan();
+    scheduleReminders();
   }
+
+  /* ---------- Transaksi rutin ---------- */
+  const addMonth = ym => {
+    const d = new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 1);
+    return ymd(d).slice(0, 7);
+  };
+  const dueDate = (ym, day) => {
+    const last = new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0).getDate();
+    return `${ym}-${String(Math.min(day, last)).padStart(2, '0')}`;
+  };
+
+  // ID tetap per bulan, jadi dua perangkat tidak membuat transaksi ganda
+  function runRecurring() {
+    let made = 0;
+    data().rutin.forEach(r => {
+      let ym = addMonth(r.terakhir || currentMonth());
+      let changed = false;
+      for (; ym <= currentMonth() && dueDate(ym, r.hari) <= today(); ym = addMonth(ym)) {
+        const id = `RUT_${r.id}_${ym}`;
+        if (!findTx(id)) {
+          addTx({ id, tipe: r.tipe, nominal: r.nominal, tanggal: dueDate(ym, r.hari), kategori: r.kategori, akun: r.akun, akun_tujuan: r.akun_tujuan || '', catatan: r.nama });
+          made++;
+        }
+        r.terakhir = ym;
+        changed = true;
+      }
+      if (changed) { DB.save(); DB.upsert('rutin', r); }
+    });
+    if (made) showToast(`${made} transaksi rutin dicatat`);
+  }
+
+  function createRecurring(tx) {
+    const rule = {
+      id: newId('RT'), nama: tx.catatan, tipe: tx.tipe, nominal: tx.nominal, hari: Number(tx.tanggal.slice(8, 10)),
+      kategori: tx.kategori, akun: tx.akun, akun_tujuan: tx.akun_tujuan, terakhir: tx.tanggal.slice(0, 7)
+    };
+    data().rutin.push(rule);
+    DB.save();
+    DB.upsert('rutin', rule);
+  }
+
+  function renderRecurring() {
+    $('recurringList').innerHTML = data().rutin.length ? data().rutin.map(r => `
+      <div class="tx-item">
+        <div class="tx-left"><div class="tx-icon">🔁</div><div><div class="tx-title">${esc(r.nama)}</div>
+        <div class="tx-sub">${esc(r.tipe)} • tiap tanggal ${r.hari} • ${formatRp(r.nominal)}</div></div></div>
+        ${actionBtn('deleteRecurring', r.id, '🗑', 'Hentikan')}
+      </div>`).join('') : '<div class="empty-state">Centang "Ulangi setiap bulan" saat mencatat transaksi.</div>';
+  }
+
+  /* ---------- Notifikasi tagihan (hanya APK) ---------- */
+  const notifier = () => (nativeApp() ? window.Capacitor.Plugins.LocalNotifications : null);
+  let reminderChain = Promise.resolve();
+
+  async function clearPending(plugin) {
+    const { notifications } = await plugin.getPending();
+    if (notifications.length) await plugin.cancel({ notifications: notifications.map(n => ({ id: n.id })) });
+  }
+
+  function cancelReminders() {
+    const plugin = notifier();
+    if (plugin) reminderChain = reminderChain.then(() => clearPending(plugin)).catch(() => {});
+  }
+
+  // Jadwalkan ulang: H-1 dan hari H pukul 09.00, untuk 3 bulan ke depan
+  function scheduleReminders(ask) {
+    const plugin = notifier();
+    if (!plugin) return;
+    reminderChain = reminderChain.then(async () => {
+      let perm = await plugin.checkPermissions();
+      if (ask && perm.display !== 'granted') perm = await plugin.requestPermissions();
+      if (perm.display !== 'granted') return;
+      await clearPending(plugin);
+      if (!DB.session) return;
+      const list = [];
+      for (let i = 0, ym = currentMonth(); i < 3; i++, ym = addMonth(ym)) {
+        data().tagihan.forEach(b => {
+          if (i === 0 && billPaid(b)) return;
+          const due = dueDate(ym, b.hari);
+          [1, 0].forEach(before => {
+            const at = new Date(`${due}T09:00:00`);
+            at.setDate(at.getDate() - before);
+            if (at > new Date()) list.push({ at, body: `${b.nama} ${formatRp(b.nominal)} — ${before ? 'jatuh tempo besok' : 'jatuh tempo hari ini'}` });
+          });
+        });
+      }
+      list.sort((x, y) => x.at - y.at);
+      if (list.length) {
+        await plugin.schedule({ notifications: list.slice(0, 60).map((n, i) => ({ id: i + 1, title: 'Tagihan E-Pin', body: n.body, schedule: { at: n.at, allowWhileIdle: true } })) });
+      }
+    }).catch(err => console.warn('Notifikasi gagal:', err));
+  }
+
+  /* ---------- Kata sandi ---------- */
+  const PASSWORD_ERRORS = { wrong: 'Kata sandi lama salah', short: 'Kata sandi baru minimal 6 karakter', code: 'Kode salah atau sudah kedaluwarsa', limit: 'Terlalu banyak percobaan. Coba lagi nanti.' };
+  const passwordError = r => (!r ? 'Perlu koneksi internet' : PASSWORD_ERRORS[r.code] || SYNC_ERRORS[r.code] || 'Gagal, coba lagi');
+
+  window.changePassword = function (e) {
+    e.preventDefault();
+    once('password', async () => {
+      const oldPassword = $('pwOld').value, newPassword = $('pwNew').value;
+      if (newPassword !== $('pwConfirm').value) return showToast('Konfirmasi kata sandi tidak cocok');
+      const user = DB.account();
+      const r = await DB.api({ action: 'changePassword', token: user.token, oldPassword, newPassword });
+      if (!r || r.status !== 'ok') return showToast(passwordError(r));
+      await DB.setCredentials(user, newPassword, r.token);
+      e.target.reset();
+      closeModal('modalPassword');
+      showToast('Kata sandi diganti');
+    });
+  };
+
+  window.requestReset = function () {
+    once('password', async () => {
+      const email = $('resetEmail').value.trim().toLowerCase();
+      if (!email) return showToast('Isi email Anda');
+      const r = await DB.api({ action: 'requestReset', email });
+      showToast(r && r.status === 'ok' ? 'Jika email terdaftar, kode sudah dikirim' : passwordError(r));
+    });
+  };
+
+  window.resetPassword = function (e) {
+    e.preventDefault();
+    once('password', async () => {
+      const email = $('resetEmail').value.trim().toLowerCase();
+      const newPassword = $('resetNew').value;
+      const r = await DB.api({ action: 'resetPassword', email, code: $('resetCode').value.trim(), newPassword });
+      if (!r || r.status !== 'ok') return showToast(passwordError(r));
+      let user = DB.users.find(u => u.email === email);
+      if (!user) { user = { email }; DB.users.push(user); }
+      Object.assign(user, { id: r.user.id, nama: r.user.nama, telepon: r.user.telepon });
+      await DB.setCredentials(user, newPassword, r.token);
+      DB.setSession(user);
+      e.target.reset();
+      closeModal('modalReset');
+      navigate('dashboard');
+      showToast('Kata sandi baru tersimpan');
+      await syncNow();
+    });
+  };
+
+  /* ---------- Cadangkan & pulihkan ---------- */
+  window.backupData = function () {
+    once('export', async () => {
+      const { transaksi, anggaran, tabungan, tagihan, rutin, wallets } = data();
+      const json = JSON.stringify({ app: 'epin', versi: 1, transaksi, anggaran, tabungan, tagihan, rutin, wallets });
+      try {
+        await EPIN_EXPORT.deliver(`cadangan-epin-${today()}.json`, new TextEncoder().encode(json), 'application/json');
+      } catch (err) {
+        if (!/cancel/i.test(err && err.message)) showToast('Gagal membuat cadangan');
+      }
+    });
+  };
+
+  window.restoreData = async function (input) {
+    const file = input.files[0];
+    input.value = '';
+    if (!file) return;
+    try {
+      const backup = JSON.parse(await file.text());
+      if (backup.app !== 'epin') throw new Error('bukan cadangan E-Pin');
+      if (!confirm('Gabungkan isi cadangan ke akun ini?')) return;
+      const count = DB.restore(backup);
+      closeModal('modalSettings');
+      refresh();
+      showToast(`${count} data dipulihkan`);
+    } catch (e) {
+      showToast('File cadangan tidak valid');
+    }
+  };
 
   /* ---------- Ekspor ---------- */
   function setRange(fromOffset, toOffset) {
@@ -751,12 +953,8 @@
     editSaving: id => openSavingModal(findSaving(id)),
     deleteSaving: id => { if (removeItem('tabungan', id, 'Hapus target tabungan ini?')) renderTabungan(); },
     editBill: id => openBillModal(findBill(id)),
-    deleteBill: id => {
-      if (!confirm('Hapus tagihan ini?')) return;
-      data().tagihan = data().tagihan.filter(b => b.id !== id);
-      DB.save();
-      renderTagihan();
-    }
+    deleteBill: id => { if (removeItem('tagihan', id, 'Hapus tagihan ini?')) { renderTagihan(); scheduleReminders(); } },
+    deleteRecurring: id => { if (removeItem('rutin', id, 'Hentikan transaksi rutin ini?')) renderTagihan(); }
   };
 
   document.addEventListener('click', e => {
@@ -769,18 +967,30 @@
       e.target.value = digits ? Number(digits).toLocaleString('id-ID') : '';
     }
   });
-  window.addEventListener('online', () => DB.flush());
+  const autoSync = () => { if (DB.session && !document.hidden) syncNow(); };
+  window.addEventListener('online', autoSync);
+  document.addEventListener('visibilitychange', autoSync);
 
   document.addEventListener('DOMContentLoaded', async () => {
     await DB.init();
     DB.onChange(renderSyncStatus);
-    $('sheetLink').href = window.EPIN_CONFIG.SPREADSHEET_URL;
     $('analysisMonthPicker').value = currentMonth();
     navigate(DB.session ? 'dashboard' : 'login');
-    if (DB.session) syncNow(false);
+    if (DB.session) {
+      if (!DB.canSync()) { runRecurring(); refresh(); }
+      syncNow();
+    }
+    setInterval(autoSync, 120000);
 
-    const native = window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform();
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {});
-    if (native) document.addEventListener('visibilitychange', () => { if (!document.hidden) DB.flush(); });
+    const App = nativeApp() && window.Capacitor.Plugins.App;
+    if (App) {
+      App.addListener('backButton', () => {
+        const modal = document.querySelector('.modal-backdrop.open');
+        if (modal) return closeModal(modal.id);
+        if (['dashboard', 'login'].includes(activeScreen())) return App.exitApp();
+        navigate(activeScreen() === 'register' ? 'login' : 'dashboard');
+      });
+    }
   });
 })();
