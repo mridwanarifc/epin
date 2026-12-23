@@ -1,6 +1,6 @@
 {
   "name": "epin-keuangan-android",
-  "version": "9.0.0",
+  "version": "10.0.0",
   "description": "Aplikasi Android E-Pin pencatatan keuangan pribadi",
   "scripts": {
     "build": "echo 'Static web app ready in ./www'",

@@ -27,8 +27,11 @@ const KINDS = { transaksi: 'Transaksi', anggaran: 'Anggaran', tabungan: 'Tabunga
 const NUMBERS = ['nominal', 'batas', 'terkumpul', 'target', 'hari'];
 const SAMPLE_IDS = ['TX-1001', 'TX-1002', 'TX-1003', 'BG-101', 'BG-102', 'BG-103', 'BG-104', 'SV-101', 'SV-102', 'SV-103'];
 
+let cachedSS = null;
+let cachedZone = '';
 function getSS() {
-  return SpreadsheetApp.openById(SPREADSHEET_ID);
+  if (!cachedSS) cachedSS = SpreadsheetApp.openById(SPREADSHEET_ID);
+  return cachedSS;
 }
 
 // Aman dijalankan berulang: hanya menambah sheet/kolom yang belum ada
@@ -77,7 +80,8 @@ function clean(obj) {
     let v = obj[k];
     if (v instanceof Date) {
       const format = k === 'periode' || k === 'terakhir' ? 'yyyy-MM' : k === 'deadline' ? 'MMM yyyy' : 'yyyy-MM-dd';
-      v = Utilities.formatDate(v, getSS().getSpreadsheetTimeZone(), format);
+      cachedZone = cachedZone || getSS().getSpreadsheetTimeZone();
+      v = Utilities.formatDate(v, cachedZone, format);
     }
     out[k] = v;
   });
@@ -95,7 +99,7 @@ function fail(message, code) {
 
 // Sengaja tidak ada akses data lewat GET
 function doGet() {
-  return jsonResponse({ status: 'ok', message: 'E-Pin API aktif' });
+  return jsonResponse({ status: 'ok', message: 'E-Pin API aktif', versi: 10 });
 }
 
 /* ---------- Akun ---------- */
@@ -146,10 +150,12 @@ function register(body) {
   if (!email || password.length < 4) return fail('Data pendaftaran tidak lengkap');
   const users = readTable('Users');
   if (users.rows.some(u => String(u.email).toLowerCase() === email)) return fail('Email sudah terdaftar', 'exists');
+  const phone = String(body.telepon || '').trim();
+  if (phone && users.rows.some(u => String(u.telepon) === phone)) return fail('Nomor HP sudah dipakai akun lain', 'phone');
   const salt = Utilities.getUuid();
   const user = {
     id: 'USR-' + Utilities.getUuid().slice(0, 13), nama: body.nama || email, email,
-    telepon: String(body.telepon || ''), password: '', created_at: new Date().toISOString(),
+    telepon: phone, password: '', created_at: new Date().toISOString(),
     salt, hash: hashPassword(password, salt), wallets: ''
   };
   writeRow(users, user);
@@ -212,6 +218,9 @@ function requestReset(body) {
   const cache = CacheService.getScriptCache();
   if (cache.get('wait:' + email)) return fail('Tunggu 1 menit sebelum meminta kode lagi', 'limit');
   cache.put('wait:' + email, '1', 60);
+  const count = Number(cache.get('count:' + email) || 0);
+  if (count >= 5) return fail('Batas permintaan kode tercapai. Coba lagi beberapa jam lagi.', 'limit');
+  cache.put('count:' + email, String(count + 1), 21600);
   const user = readTable('Users').rows.find(u => String(u.email).toLowerCase() === email);
   if (user) {
     const code = String(parseInt(Utilities.getUuid().replace(/-/g, '').slice(0, 8), 16) % 1000000).padStart(6, '0');
@@ -252,6 +261,14 @@ function getAll(auth) {
   return jsonResponse(out);
 }
 
+// Baris milik akun ini, atau baris versi lama yang belum dimiliki akun mana pun
+function findRows(auth, table, id) {
+  const known = auth.users.rows.map(u => String(u.id));
+  const same = table.rows.filter(r => String(r.id) === String(id) && SAMPLE_IDS.indexOf(String(r.id)) === -1);
+  const own = same.filter(r => String(r.user_id) === String(auth.user.id));
+  return own.length ? own : same.filter(r => known.indexOf(String(r.user_id)) === -1);
+}
+
 function upsert(auth, body) {
   if (body.kind === 'wallets') {
     auth.user.wallets = JSON.stringify(body.item || []);
@@ -260,9 +277,11 @@ function upsert(auth, body) {
   }
   const name = KINDS[body.kind];
   const item = body.item || {};
-  if (!name || !item.id) return fail('Data tidak valid');
+  // Data rusak dilewati, supaya tidak menahan seluruh antrean di HP
+  if (!name || !item.id) return jsonResponse({ status: 'ok', skipped: true });
   const table = readTable(name);
-  const old = table.rows.find(r => String(r.id) === String(item.id) && String(r.user_id) === String(auth.user.id));
+  const rows = findRows(auth, table, item.id);
+  const old = rows[0];
   const row = {};
   table.headers.forEach(h => {
     const v = item[h] !== undefined ? item[h] : (old ? old[h] : '');
@@ -272,17 +291,16 @@ function upsert(auth, body) {
   row.user_id = auth.user.id;
   row.created_at = old ? old.created_at : new Date().toISOString();
   writeRow(table, row, old && old._row);
+  // Buang baris ganda dengan ID sama (dari bawah agar nomor baris tidak bergeser)
+  rows.slice(1).reverse().forEach(r => table.sheet.deleteRow(r._row));
   return jsonResponse({ status: 'ok', id: row.id });
 }
 
 function remove(auth, body) {
   const name = KINDS[body.kind];
-  if (!name) return fail('Data tidak valid');
+  if (!name) return jsonResponse({ status: 'ok', skipped: true });
   const table = readTable(name);
-  for (let i = table.rows.length - 1; i >= 0; i--) {
-    const r = table.rows[i];
-    if (String(r.id) === String(body.id) && String(r.user_id) === String(auth.user.id)) table.sheet.deleteRow(r._row);
-  }
+  findRows(auth, table, body.id).reverse().forEach(r => table.sheet.deleteRow(r._row));
   return jsonResponse({ status: 'ok' }); // sudah tidak ada = berhasil
 }
 

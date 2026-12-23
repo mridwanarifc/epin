@@ -100,7 +100,7 @@ window.EPIN_DB = (function () {
 
   async function api(payload) {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 30000);
+    const timer = setTimeout(() => ctrl.abort(), 90000);
     try {
       const res = await fetch(scriptUrl(), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload), signal: ctrl.signal });
       const json = await res.json();
@@ -119,7 +119,7 @@ window.EPIN_DB = (function () {
   async function drain(key, auth) {
     const d = dataFor(key);
     while (d.queue.length) {
-      const ops = d.queue.slice(0, 25);
+      const ops = d.queue.slice(0, 10);
       const r = await api({ action: 'batch', token: auth, ops: ops.map(o => ({ type: o.type, kind: o.kind, id: o.id, item: o.item })) });
       if (!r || r.status !== 'ok') {
         lastError = !r ? 'offline' : r.code || 'server';
@@ -144,6 +144,7 @@ window.EPIN_DB = (function () {
   // Antrean tetap disimpan walau belum tersambung, dikirim setelah login ke server
   function enqueue(op) {
     if (!root.session) return;
+    if (!op.id) return;
     const d = dataFor(currentKey());
     d.queue = d.queue.filter(o => !(o.kind === op.kind && o.id === op.id));
     d.queue.push(op);
@@ -171,6 +172,7 @@ window.EPIN_DB = (function () {
         const byId = new Map(remote.map(x => [String(x.id), x]));
         if (!d.synced) {
           d[kind].forEach(local => {
+            if (!local.id) return;
             const match = byId.get(String(local.id));
             // Backend lama tidak menyimpan dompet tujuan; pulihkan dari HP
             const repair = match && kind === 'transaksi' && !match.akun_tujuan && local.akun_tujuan;
@@ -188,15 +190,19 @@ window.EPIN_DB = (function () {
       const pendingWallets = d.queue.some(o => o.kind === 'wallets');
       const before = JSON.stringify(json.wallets);
       if (Array.isArray(json.wallets) && !pendingWallets) {
-        d.wallets = d.synced ? json.wallets : [...new Set([...json.wallets, ...d.wallets])];
+        // Daftar di server yang berlaku. Dompet bawaan yang sudah dihapus tidak dihidupkan lagi.
+        const custom = d.synced ? [] : d.wallets.filter(w => !DEFAULT_WALLETS.includes(w));
+        d.wallets = [...new Set([...json.wallets, ...custom, 'Tabungan'])];
       }
-      d.transaksi.forEach(t => {
+      // Dompet yang masih dipakai data tetap harus ada
+      [...d.transaksi, ...d.rutin, ...d.tagihan].forEach(t => {
         [t.akun, t.akun_tujuan].forEach(w => { if (w && !d.wallets.includes(w)) d.wallets.push(w); });
       });
       if (!pendingWallets && JSON.stringify(d.wallets) !== before) {
         d.queue.push({ type: 'upsert', kind: 'wallets', id: 'wallets', item: [...d.wallets] });
       }
       d.synced = true;
+      lastError = '';
       save();
       return (await drain(key, auth)) ? { ok: true } : failed();
     }).then(r => { listener(); return r; });
@@ -230,6 +236,7 @@ window.EPIN_DB = (function () {
 
   return {
     setCredentials, restore, account,
+    get lastError() { return lastError; },
     DEFAULT_WALLETS, init, save, setSession, hashPassword, canSync, api, upsert, remove, saveWallets, flush, sync,
     hasRemote: () => Boolean(scriptUrl()),
     get session() { return root.session; },

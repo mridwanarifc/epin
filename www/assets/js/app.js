@@ -104,6 +104,12 @@
       DB.upsert('transaksi', t);
     });
     d.tagihan.forEach(b => { if (b.akun === old) { b.akun = name; DB.upsert('tagihan', b); } });
+    d.rutin.forEach(r => {
+      if (r.akun !== old && r.akun_tujuan !== old) return;
+      if (r.akun === old) r.akun = name;
+      if (r.akun_tujuan === old) r.akun_tujuan = name;
+      DB.upsert('rutin', r);
+    });
     DB.save();
     DB.saveWallets();
     refresh();
@@ -113,6 +119,9 @@
     const d = data();
     if (d.transaksi.some(t => t.akun === name || t.akun_tujuan === name)) {
       return showToast('Dompet masih punya transaksi. Ubah namanya, atau hapus transaksinya dulu.');
+    }
+    if ([...d.tagihan, ...d.rutin].some(x => x.akun === name || x.akun_tujuan === name)) {
+      return showToast('Dompet masih dipakai tagihan atau transaksi rutin');
     }
     if (!confirm(`Hapus dompet "${name}"?`)) return;
     d.wallets = d.wallets.filter(w => w !== name);
@@ -177,7 +186,7 @@
         window.handleLogout();
         return showToast(SYNC_ERRORS.auth);
       }
-      if (r.ok) runRecurring();
+      if (r.ok || (r.reason === 'offline' && data().synced)) runRecurring();
       else if (r.reason !== lastNotice) showToast(SYNC_ERRORS[r.reason] || SYNC_ERRORS.server);
       lastNotice = r.ok ? '' : r.reason;
       if (DB.session) { refresh(); scheduleReminders(data().tagihan.length > 0); }
@@ -189,6 +198,10 @@
   function renderSyncStatus() {
     if (!DB.session) return;
     const pending = data().queue.length;
+    const problem = !DB.canSync() ? 'Belum tersambung ke server. Perubahan hanya ada di HP ini. Ketuk untuk masuk lagi.'
+      : pending && DB.lastError ? `${pending} perubahan belum terkirim. ${SYNC_ERRORS[DB.lastError] || SYNC_ERRORS.server} Ketuk untuk coba lagi.` : '';
+    $('dashSync').style.display = problem ? '' : 'none';
+    $('dashSync').textContent = problem ? '⚠️ ' + problem : '';
     $('syncStatus').textContent = !DB.canSync() ? SYNC_ERRORS.local
       : pending ? `Sinkron otomatis: ${pending} perubahan menunggu dikirim.` : 'Sinkron otomatis aktif. Semua perubahan sudah terkirim.';
   }
@@ -208,6 +221,7 @@
       showToast('Mendaftarkan akun...');
       const r = await DB.api({ action: 'register', nama, email, telepon, password: pass });
       if (r && r.code === 'exists') return showToast('Email sudah terdaftar, silakan masuk');
+      if (r && r.code === 'phone') return showToast('Nomor HP sudah dipakai akun lain');
       const online = Boolean(r && r.status === 'ok');
       const user = {
         id: online ? r.user.id : newId('USR'), nama, email, telepon, ...(await DB.hashPassword(pass)),
@@ -389,7 +403,8 @@
 
   /* ---------- Catat / ubah transaksi ---------- */
   function populateWalletOptions(origin, dest) {
-    const w = data().wallets;
+    const w = [...data().wallets];
+    [origin, dest].forEach(x => { if (x && !w.includes(x)) w.push(x); });
     $('txAkun').innerHTML = options(w, w.includes(origin) ? origin : w[0]);
     $('txAkunTujuan').innerHTML = options(w, w.includes(dest) ? dest : w[1] || w[0]);
   }
@@ -786,7 +801,10 @@
     if (!plugin) return;
     reminderChain = reminderChain.then(async () => {
       let perm = await plugin.checkPermissions();
-      if (ask && perm.display !== 'granted') perm = await plugin.requestPermissions();
+      if (ask && perm.display !== 'granted' && !localStorage.getItem('epin_notif_asked')) {
+        localStorage.setItem('epin_notif_asked', '1');
+        perm = await plugin.requestPermissions();
+      }
       if (perm.display !== 'granted') return;
       await clearPending(plugin);
       if (!DB.session) return;
@@ -946,6 +964,7 @@
   /* ---------- Init ---------- */
   const actions = {
     editTx, deleteTx, renameWallet, deleteWallet, payBill,
+    fixSync: () => (DB.canSync() ? syncNow() : window.handleLogout()),
     openBills: () => navigate('tagihan'),
     topup: openTopup,
     editBudget: id => openBudgetModal(data().anggaran.find(a => String(a.id) === id)),
@@ -977,7 +996,7 @@
     $('analysisMonthPicker').value = currentMonth();
     navigate(DB.session ? 'dashboard' : 'login');
     if (DB.session) {
-      if (!DB.canSync()) { runRecurring(); refresh(); }
+      if (!DB.canSync() || data().synced) { runRecurring(); refresh(); }
       syncNow();
     }
     setInterval(autoSync, 120000);
