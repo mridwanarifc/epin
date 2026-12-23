@@ -1,4 +1,4 @@
-const CACHE_NAME = 'epin-v1';
+const CACHE_NAME = 'epin-v3';
 const ASSETS = [
   './',
   './index.html',

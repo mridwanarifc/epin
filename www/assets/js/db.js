@@ -1,73 +1,72 @@
 /**
- * Adapter Database E-Pin
- * Terhubung ke Google Sheet melalui Google Apps Script Web App URL (di assets/js/config.js)
- * dan otomatis menyimpan cache di localStorage agar tetap jalan offline / saat URL belum diisi.
+ * Adapter Database E-Pin v3
+ * - Menyimpan semua data (users, transaksi, anggaran, tabungan, settings) secara persisten di localStorage
+ * - Terhubung ke Google Sheet jika APPS_SCRIPT_URL diisi (bisa lewat config.js atau menu Pengaturan di aplikasi)
+ * - Tidak ada angka dummy/palsu yang di-hardcode: saldo, grafik, dan anggaran dihitung 100% dari data asli pengguna.
  */
 window.EPIN_DB = (function () {
-  const STORAGE_KEY = 'epin_store_v1';
+  const STORAGE_KEY = 'epin_store_v3';
 
-  const DEFAULT_DATA = {
-    user: { id: 'USR-1', nama: 'Budi Santoso', email: 'budi.santoso@email.com', telepon: '0812-3456-7890' },
-    transaksi: [
-      { id: 'TX-1001', tipe: 'Pemasukan', nominal: 6800000, tanggal: '2026-12-01', kategori: 'Gaji Bulanan', akun: 'Rekening Bank BCA', catatan: 'Gaji bulanan Desember' },
-      { id: 'TX-1002', tipe: 'Pengeluaran', nominal: 1365000, tanggal: '2026-12-10', kategori: 'Makanan & Minuman', akun: 'Rekening Bank BCA', catatan: 'Makan & kopi bulan ini' },
-      { id: 'TX-1003', tipe: 'Pengeluaran', nominal: 845000, tanggal: '2026-12-14', kategori: 'Belanja Bulanan', akun: 'Rekening Bank BCA', catatan: 'Supermarket' },
-      { id: 'TX-1004', tipe: 'Pengeluaran', nominal: 585000, tanggal: '2026-12-18', kategori: 'Transportasi', akun: 'E-Wallet', catatan: 'Bensin & ojek online' },
-      { id: 'TX-1005', tipe: 'Pengeluaran', nominal: 455000, tanggal: '2026-12-23', kategori: 'Tagihan', akun: 'Rekening Bank BCA', catatan: 'Listrik & internet' }
-    ],
-    anggaran: [
-      { id: 'BG-101', kategori: 'Makanan & Minuman', batas: 2000000, terpakai: 1500000, periode: '2026-12' },
-      { id: 'BG-102', kategori: 'Belanja & Hiburan', batas: 1500000, terpakai: 1200000, periode: '2026-12' },
-      { id: 'BG-103', kategori: 'Transportasi & Bensin', batas: 800000, terpakai: 350000, periode: '2026-12' },
-      { id: 'BG-104', kategori: 'Tagihan & Utilitas', batas: 700000, terpakai: 200000, periode: '2026-12' }
-    ],
-    tabungan: [
-      { id: 'SV-101', nama: 'Dana Darurat', terkumpul: 5000000, target: 10000000, deadline: 'Des 2027', ikon: '🛡️' },
-      { id: 'SV-102', nama: 'Laptop Baru Kerja', terkumpul: 2400000, target: 6000000, deadline: 'Mei 2027', ikon: '💻' },
-      { id: 'SV-103', nama: 'Liburan Akhir Tahun', terkumpul: 1000000, target: 4000000, deadline: 'Des 2027', ikon: '🌴' }
-    ]
+  const EMPTY_DATA = {
+    session: null,
+    users: [],
+    transaksi: [],
+    anggaran: [],
+    tabungan: [],
+    scriptUrl: ''
   };
 
   function loadLocal() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) return JSON.parse(raw);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        return { ...EMPTY_DATA, ...parsed };
+      }
     } catch (e) {}
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(DEFAULT_DATA));
-    return JSON.parse(JSON.stringify(DEFAULT_DATA));
+    const fresh = JSON.parse(JSON.stringify(EMPTY_DATA));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
+    return fresh;
   }
 
   function saveLocal(state) {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   }
 
+  function getScriptUrl() {
+    const state = loadLocal();
+    return (state.scriptUrl || (window.EPIN_CONFIG && window.EPIN_CONFIG.APPS_SCRIPT_URL) || '').trim();
+  }
+
   function hasRemote() {
-    return Boolean(window.EPIN_CONFIG && window.EPIN_CONFIG.APPS_SCRIPT_URL);
+    return Boolean(getScriptUrl());
   }
 
   async function syncFromSheet() {
-    if (!hasRemote()) return loadLocal();
+    const url = getScriptUrl();
+    if (!url) return loadLocal();
     try {
-      const res = await fetch(window.EPIN_CONFIG.APPS_SCRIPT_URL + '?action=getAll');
+      const res = await fetch(url + '?action=getAll');
       const json = await res.json();
       if (json.status === 'ok') {
         const current = loadLocal();
-        if (Array.isArray(json.transaksi) && json.transaksi.length) current.transaksi = json.transaksi;
-        if (Array.isArray(json.anggaran) && json.anggaran.length) current.anggaran = json.anggaran;
-        if (Array.isArray(json.tabungan) && json.tabungan.length) current.tabungan = json.tabungan;
+        if (Array.isArray(json.transaksi)) current.transaksi = json.transaksi.map(t => ({ ...t, nominal: Number(t.nominal) }));
+        if (Array.isArray(json.anggaran)) current.anggaran = json.anggaran.map(a => ({ ...a, batas: Number(a.batas) }));
+        if (Array.isArray(json.tabungan)) current.tabungan = json.tabungan.map(s => ({ ...s, terkumpul: Number(s.terkumpul), target: Number(s.target) }));
         saveLocal(current);
         return current;
       }
     } catch (e) {
-      console.warn('Gagal sinkronisasi Google Sheet, memakai data lokal:', e);
+      console.warn('Gagal sinkronisasi Google Sheet:', e);
     }
     return loadLocal();
   }
 
   async function postRemote(payload) {
-    if (!hasRemote()) return null;
+    const url = getScriptUrl();
+    if (!url) return null;
     try {
-      const res = await fetch(window.EPIN_CONFIG.APPS_SCRIPT_URL, {
+      const res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify(payload)
@@ -82,6 +81,7 @@ window.EPIN_DB = (function () {
   return {
     getState: loadLocal,
     saveState: saveLocal,
+    getScriptUrl,
     hasRemote,
     syncFromSheet,
     postRemote

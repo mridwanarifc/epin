@@ -26,27 +26,24 @@
       </div>
 
       <h2 class="section-title">Selamat Datang Kembali</h2>
-      <p class="section-sub">Masuk untuk melanjutkan pencatatan keuanganmu</p>
+      <p class="section-sub">Masuk dengan akun yang sudah Anda daftarkan</p>
 
       <form onsubmit="handleLogin(event)">
         <div class="form-group">
           <label class="form-label">Email atau Nomor HP</label>
-          <input id="loginIdentifier" class="input-field" type="text" placeholder="nama@email.com" value="budi.santoso@email.com" required />
+          <input id="loginIdentifier" class="input-field" type="text" placeholder="nama@email.com" required />
         </div>
         <div class="form-group">
           <label class="form-label">Kata Sandi</label>
-          <input id="loginPassword" class="input-field" type="password" placeholder="••••••••" value="123456" required />
+          <input id="loginPassword" class="input-field" type="password" placeholder="••••••••" required />
         </div>
-        <div style="text-align:right;margin:-6px 0 16px;">
-          <button type="button" class="link-btn">Lupa Kata Sandi?</button>
-        </div>
-        <button type="submit" class="btn btn-primary">Masuk</button>
+        <button type="submit" class="btn btn-primary" style="margin-top:8px;">Masuk</button>
       </form>
 
       <div class="divider-text">atau masuk dengan</div>
       <div class="social-row">
-        <button class="btn btn-outline" onclick="navigate('dashboard')">Google</button>
-        <button class="btn btn-outline" onclick="navigate('dashboard')">Apple</button>
+        <button type="button" class="btn btn-outline" onclick="handleSocialAuth('Google')">Google</button>
+        <button type="button" class="btn btn-outline" onclick="handleSocialAuth('Apple')">Apple</button>
       </div>
 
       <div class="auth-footer">
@@ -68,23 +65,23 @@
       <form onsubmit="handleRegister(event)">
         <div class="form-group">
           <label class="form-label">Nama Lengkap</label>
-          <input id="regNama" class="input-field" type="text" placeholder="Budi Santoso" required />
+          <input id="regNama" class="input-field" type="text" placeholder="Nama lengkap Anda" required />
         </div>
         <div class="form-group">
           <label class="form-label">Email</label>
-          <input id="regEmail" class="input-field" type="email" placeholder="budi.santoso@email.com" required />
+          <input id="regEmail" class="input-field" type="email" placeholder="nama@email.com" required />
         </div>
         <div class="form-group">
           <label class="form-label">Nomor Telepon</label>
-          <input id="regTelepon" class="input-field" type="tel" placeholder="0812-3456-7890" />
+          <input id="regTelepon" class="input-field" type="tel" placeholder="0812-xxxx-xxxx" />
         </div>
         <div class="form-group">
           <label class="form-label">Kata Sandi</label>
-          <input id="regPassword" class="input-field" type="password" placeholder="••••••••" required />
+          <input id="regPassword" class="input-field" type="password" placeholder="Minimal 4 karakter" required />
         </div>
         <div class="form-group">
           <label class="form-label">Konfirmasi Kata Sandi</label>
-          <input id="regConfirm" class="input-field" type="password" placeholder="••••••••" required />
+          <input id="regConfirm" class="input-field" type="password" placeholder="Ulangi kata sandi" required />
         </div>
         <label style="display:flex;gap:8px;font-size:12px;color:var(--text-muted);margin-bottom:16px;align-items:flex-start;">
           <input type="checkbox" checked required style="margin-top:2px" />
@@ -102,31 +99,34 @@
     <section id="screen-dashboard" class="screen">
       <div class="user-header">
         <div class="user-info">
-          <div id="dashAvatar" class="avatar">BS</div>
+          <div id="dashAvatar" class="avatar">EP</div>
           <div>
             <div style="font-size:12px;color:var(--text-muted)">Halo,</div>
-            <div id="dashUserName" style="font-size:15px;font-weight:700">Budi Santoso</div>
+            <div id="dashUserName" style="font-size:15px;font-weight:700">Pengguna</div>
           </div>
         </div>
-        <button class="icon-btn" onclick="openModal('modalSettings')" title="Pengaturan Google Sheet">⚙️</button>
+        <div style="display:flex;gap:8px;">
+          <button class="icon-btn" onclick="manualSync()" title="Sinkron Google Sheet">🔄</button>
+          <button class="icon-btn" onclick="openModal('modalSettings')" title="Pengaturan">⚙️</button>
+        </div>
       </div>
 
       <div class="balance-card">
         <div class="balance-label">Total Saldo Anda</div>
-        <div id="dashSaldo" class="balance-amount">Rp 12.450.000</div>
+        <div id="dashSaldo" class="balance-amount">Rp 0</div>
         <div class="balance-stats">
           <div class="stat-item">
             <div class="stat-icon">↑</div>
             <div>
               <div class="stat-label">Pemasukan</div>
-              <div id="dashPemasukan" class="stat-value">Rp 6.800.000</div>
+              <div id="dashPemasukan" class="stat-value">Rp 0</div>
             </div>
           </div>
           <div class="stat-item">
             <div class="stat-icon">↓</div>
             <div>
               <div class="stat-label">Pengeluaran</div>
-              <div id="dashPengeluaran" class="stat-value">Rp 3.250.000</div>
+              <div id="dashPengeluaran" class="stat-value">Rp 0</div>
             </div>
           </div>
         </div>
@@ -187,15 +187,15 @@
       </div>
 
       <div id="txTypeTabs" class="tabs-row">
-        <button class="tab-btn active" onclick="setTxType('Pemasukan', this)">Pemasukan</button>
-        <button class="tab-btn" onclick="setTxType('Pengeluaran', this)">Pengeluaran</button>
-        <button class="tab-btn" onclick="setTxType('Transfer', this)">Transfer</button>
+        <button type="button" class="tab-btn active" onclick="setTxType('Pemasukan', this)">Pemasukan</button>
+        <button type="button" class="tab-btn" onclick="setTxType('Pengeluaran', this)">Pengeluaran</button>
+        <button type="button" class="tab-btn" onclick="setTxType('Transfer', this)">Transfer</button>
       </div>
 
       <form onsubmit="saveTransaction(event)">
         <div class="amount-display">
           <div class="tx-sub" style="margin-bottom:4px">Nominal (Rp)</div>
-          <input id="txNominal" class="amount-input" type="number" placeholder="120000" required />
+          <input id="txNominal" class="amount-input" type="number" min="1" placeholder="0" required />
         </div>
 
         <div class="card">
@@ -203,29 +203,46 @@
             <label class="form-label">Tanggal</label>
             <input id="txTanggal" class="input-field" type="date" required />
           </div>
-          <div class="form-group">
+          <div class="form-group" id="groupKategori">
             <label class="form-label">Kategori</label>
             <select id="txKategori" class="select-field">
               <option>Makanan & Minuman</option>
               <option>Belanja Bulanan</option>
+              <option>Belanja & Hiburan</option>
               <option>Transportasi</option>
+              <option>Transportasi & Bensin</option>
               <option>Tagihan</option>
+              <option>Tagihan & Utilitas</option>
+              <option>Kesehatan</option>
+              <option>Pendidikan</option>
               <option>Gaji Bulanan</option>
               <option>Bonus</option>
+              <option>Usaha / Bisnis</option>
             </select>
           </div>
           <div class="form-group">
             <label class="form-label">Dompet / Akun</label>
             <select id="txAkun" class="select-field">
               <option>Rekening Bank BCA</option>
+              <option>Rekening Bank Mandiri</option>
               <option>Dompet Tunai</option>
-              <option>E-Wallet (GoPay/OVO)</option>
+              <option>E-Wallet (GoPay/OVO/DANA)</option>
+              <option>Tabungan</option>
+            </select>
+          </div>
+          <div class="form-group" id="groupAkunTujuan" style="display:none;">
+            <label class="form-label">Ke Akun Tujuan</label>
+            <select id="txAkunTujuan" class="select-field">
+              <option>Dompet Tunai</option>
+              <option>Rekening Bank BCA</option>
+              <option>Rekening Bank Mandiri</option>
+              <option>E-Wallet (GoPay/OVO/DANA)</option>
               <option>Tabungan</option>
             </select>
           </div>
           <div class="form-group" style="margin-bottom:0">
             <label class="form-label">Catatan</label>
-            <input id="txCatatan" class="input-field" type="text" placeholder="Makan siang bersama tim" />
+            <input id="txCatatan" class="input-field" type="text" placeholder="Contoh: Makan siang / Gaji bulan ini" />
           </div>
         </div>
 
@@ -241,13 +258,13 @@
         <div style="width:36px"></div>
       </div>
 
-      <div class="card" style="padding:10px 14px;text-align:center;font-weight:600;font-size:13.5px;">
-        📅 Desember 2026
+      <div class="card" style="padding:10px 14px;">
+        <input id="analysisMonthPicker" type="month" class="input-field" style="border:none;text-align:center;font-weight:700;padding:4px;" onchange="renderAnalisis()" />
       </div>
 
       <div id="analysisTabs" class="tabs-row">
-        <button class="tab-btn active" onclick="setAnalysisTab('Pengeluaran', this)">Pengeluaran</button>
-        <button class="tab-btn" onclick="setAnalysisTab('Pemasukan', this)">Pemasukan</button>
+        <button type="button" class="tab-btn active" onclick="setAnalysisTab('Pengeluaran', this)">Pengeluaran</button>
+        <button type="button" class="tab-btn" onclick="setAnalysisTab('Pemasukan', this)">Pemasukan</button>
       </div>
 
       <div class="card">
@@ -278,11 +295,11 @@
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <div>
             <div class="tx-sub">Sisa Anggaran</div>
-            <div id="budgetSisa" style="font-size:22px;font-weight:800;margin-top:2px;">Rp 1.750.000</div>
-            <div id="budgetTotal" class="tx-sub">dari Rp 5.000.000</div>
+            <div id="budgetSisa" style="font-size:22px;font-weight:800;margin-top:2px;">Rp 0</div>
+            <div id="budgetTotal" class="tx-sub">dari Rp 0</div>
           </div>
           <div style="text-align:right">
-            <div id="budgetPct" style="font-size:20px;font-weight:800;color:var(--primary)">65%</div>
+            <div id="budgetPct" style="font-size:20px;font-weight:800;color:var(--primary)">0%</div>
             <div class="tx-sub">Terpakai</div>
           </div>
         </div>
@@ -304,9 +321,8 @@
       <div class="card" style="display:flex;justify-content:space-between;align-items:center;">
         <div>
           <div class="tx-sub">Total Tabungan</div>
-          <div id="savingTotal" style="font-size:22px;font-weight:800;">Rp 8.400.000</div>
+          <div id="savingTotal" style="font-size:22px;font-weight:800;">Rp 0</div>
         </div>
-        <button class="btn btn-primary btn-sm" onclick="openModal('modalTabungan')">+ Nabung</button>
       </div>
 
       <div id="savingList"></div>
@@ -323,59 +339,36 @@
       <div class="card">
         <div class="card-title" style="margin-bottom:8px;">Pilih Periode</div>
         <div style="display:flex;gap:8px;">
-          <input class="input-field" type="date" value="2026-12-01" />
-          <input class="input-field" type="date" value="2026-12-31" />
+          <input id="expStart" class="input-field" type="date" />
+          <input id="expEnd" class="input-field" type="date" />
         </div>
         <div class="chip-row">
-          <div class="chip active">Bulan Ini</div>
-          <div class="chip">Bulan Lalu</div>
-          <div class="chip">3 Bulan Terakhir</div>
+          <div class="chip active" onclick="setExportPreset(0, this)">Bulan Ini</div>
+          <div class="chip" onclick="setExportPreset(1, this)">Bulan Lalu</div>
+          <div class="chip" onclick="setExportPreset(3, this)">3 Bulan</div>
         </div>
       </div>
 
       <div class="card">
         <div class="card-title" style="margin-bottom:10px;">Pilih Format</div>
-        <div class="export-option selected" onclick="selectExportFormat('pdf', this)">
+        <div class="export-option selected" onclick="selectExportFormat('csv', this)">
+          <div>
+            <strong>🧾 CSV / Excel (.csv)</strong>
+            <div class="tx-sub">Bisa langsung dibuka di Excel / Google Sheets</div>
+          </div>
+          <span class="opt-check">✓</span>
+        </div>
+        <div class="export-option" onclick="selectExportFormat('pdf', this)">
           <div>
             <strong>📄 PDF (.pdf)</strong>
             <div class="tx-sub">Laporan rapi siap cetak</div>
           </div>
-          <span>✓</span>
-        </div>
-        <div class="export-option" onclick="selectExportFormat('xlsx', this)">
-          <div>
-            <strong>📊 Excel (.xlsx)</strong>
-            <div class="tx-sub">Untuk analisis data</div>
-          </div>
-          <span>○</span>
-        </div>
-        <div class="export-option" onclick="selectExportFormat('csv', this)">
-          <div>
-            <strong>🧾 CSV (.csv)</strong>
-            <div class="tx-sub">Format spreadsheet ringan</div>
-          </div>
-          <span>○</span>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="card-title" style="margin-bottom:6px;">Konten untuk Ekspor</div>
-        <div class="toggle-row">
-          <span>Semua Transaksi</span>
-          <label class="switch"><input type="checkbox" checked><span class="slider"></span></label>
-        </div>
-        <div class="toggle-row">
-          <span>Ringkasan Kategori</span>
-          <label class="switch"><input type="checkbox" checked><span class="slider"></span></label>
-        </div>
-        <div class="toggle-row">
-          <span>Grafik & Analisis</span>
-          <label class="switch"><input type="checkbox" checked><span class="slider"></span></label>
+          <span class="opt-check">○</span>
         </div>
       </div>
 
       <button class="btn btn-primary" onclick="downloadReport()">
-        <span id="exportBtnLabel">Unduh Laporan (PDF)</span>
+        <span id="exportBtnLabel">Unduh Laporan (CSV)</span>
       </button>
     </section>
 
@@ -409,14 +402,18 @@
           <label class="form-label">Kategori</label>
           <select id="bgKategori" class="select-field">
             <option>Makanan & Minuman</option>
+            <option>Belanja Bulanan</option>
             <option>Belanja & Hiburan</option>
+            <option>Transportasi</option>
             <option>Transportasi & Bensin</option>
+            <option>Tagihan</option>
             <option>Tagihan & Utilitas</option>
+            <option>Kesehatan</option>
           </select>
         </div>
         <div class="form-group">
           <label class="form-label">Batas Anggaran (Rp)</label>
-          <input id="bgBatas" class="input-field" type="number" placeholder="1000000" required />
+          <input id="bgBatas" class="input-field" type="number" min="1" placeholder="1000000" required />
         </div>
         <button type="submit" class="btn btn-primary">Simpan Anggaran</button>
       </form>
@@ -433,11 +430,11 @@
       <form onsubmit="addTabungan(event)">
         <div class="form-group">
           <label class="form-label">Nama Impian / Target</label>
-          <input id="svNama" class="input-field" type="text" placeholder="Beli Motor / Umroh" required />
+          <input id="svNama" class="input-field" type="text" placeholder="Dana Darurat / Laptop Baru" required />
         </div>
         <div class="form-group">
           <label class="form-label">Target Nominal (Rp)</label>
-          <input id="svTarget" class="input-field" type="number" placeholder="5000000" required />
+          <input id="svTarget" class="input-field" type="number" min="1" placeholder="5000000" required />
         </div>
         <div class="form-group">
           <label class="form-label">Target Waktu</label>
@@ -448,21 +445,44 @@
     </div>
   </div>
 
-  <!-- MODAL INFO GOOGLE SHEET -->
+  <!-- MODAL SETOR TABUNGAN -->
+  <div id="modalTopup" class="modal-backdrop">
+    <div class="modal-sheet">
+      <div class="card-header">
+        <div class="card-title">Setor ke Tabungan</div>
+        <button class="icon-btn ghost" onclick="closeModal('modalTopup')">✕</button>
+      </div>
+      <p class="tx-sub" style="margin-bottom:12px;">Target: <strong id="topupTargetName"></strong></p>
+      <form onsubmit="submitTopup(event)">
+        <input type="hidden" id="topupId" />
+        <div class="form-group">
+          <label class="form-label">Nominal Setoran (Rp)</label>
+          <input id="topupNominal" class="input-field" type="number" min="1" placeholder="100000" required />
+        </div>
+        <button type="submit" class="btn btn-primary">Simpan Setoran</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL PENGATURAN GOOGLE SHEET & AKUN -->
   <div id="modalSettings" class="modal-backdrop">
     <div class="modal-sheet">
       <div class="card-header">
-        <div class="card-title">Koneksi Google Sheet</div>
+        <div class="card-title">Pengaturan & Google Sheet</div>
         <button class="icon-btn ghost" onclick="closeModal('modalSettings')">✕</button>
       </div>
-      <p class="tx-sub" style="margin-bottom:12px;">
-        Aplikasi ini terhubung ke Spreadsheet Anda:<br/>
-        <strong>ID:</strong> 1svM9g4JmkN0DZuEjZ1_JdOjVtRh6VZESZ7EsrKfWwu0
-      </p>
+      <form onsubmit="saveSettings(event)">
+        <div class="form-group">
+          <label class="form-label">URL Web App Google Apps Script</label>
+          <input id="settingScriptUrl" class="input-field" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
+          <div class="tx-sub" style="margin-top:4px;">Kosongkan jika ingin memakai penyimpanan lokal di HP.</div>
+        </div>
+        <button type="submit" class="btn btn-primary" style="margin-bottom:10px;">Simpan & Sinkronkan</button>
+      </form>
       <a class="btn btn-outline" href="https://docs.google.com/spreadsheets/d/1svM9g4JmkN0DZuEjZ1_JdOjVtRh6VZESZ7EsrKfWwu0/edit?usp=sharing" target="_blank" style="text-decoration:none;margin-bottom:10px;">
         Buka Google Sheet
       </a>
-      <button class="btn btn-primary" onclick="closeModal('modalSettings');navigate('login');">Keluar Akun</button>
+      <button class="btn btn-danger" onclick="handleLogout()">Keluar Akun</button>
     </div>
   </div>
 
