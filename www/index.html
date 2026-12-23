@@ -40,12 +40,6 @@
         <button type="submit" class="btn btn-primary" style="margin-top:8px;">Masuk</button>
       </form>
 
-      <div class="divider-text">atau masuk dengan</div>
-      <div class="social-row">
-        <button type="button" class="btn btn-outline" onclick="handleSocialAuth('Google')">Google</button>
-        <button type="button" class="btn btn-outline" onclick="handleSocialAuth('Apple')">Apple</button>
-      </div>
-
       <div class="auth-footer">
         Belum punya akun? <button class="link-btn" onclick="navigate('register')">Daftar Sekarang</button>
       </div>
@@ -145,7 +139,7 @@
           <div class="q-icon">📊</div>
           <span>Analitik</span>
         </div>
-        <div class="quick-card" onclick="navigate('anggaran')">
+        <div class="quick-card" onclick="navigate('tagihan')">
           <div class="q-icon">🧾</div>
           <span>Tagihan</span>
         </div>
@@ -157,6 +151,16 @@
           <div class="q-icon">📄</div>
           <span>Laporan</span>
         </div>
+      </div>
+
+      <div id="dashBills"></div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Saldo per Dompet</div>
+          <button class="link-btn" onclick="openModal('modalWallets')">Atur</button>
+        </div>
+        <div id="dashWallets"></div>
       </div>
 
       <div class="card">
@@ -173,6 +177,7 @@
       <div class="card">
         <div class="card-header">
           <div class="card-title">Riwayat Transaksi Terbaru</div>
+          <button class="link-btn" onclick="navigate('riwayat')">Lihat Semua</button>
         </div>
         <div id="dashRecentTx"></div>
       </div>
@@ -182,7 +187,7 @@
     <section id="screen-catat" class="screen">
       <div class="top-bar">
         <button class="icon-btn" onclick="navigate('dashboard')">←</button>
-        <div class="top-bar-title">Pencatatan Keuangan</div>
+        <div id="catatTitle" class="top-bar-title">Pencatatan Keuangan</div>
         <div style="width:36px"></div>
       </div>
 
@@ -193,9 +198,10 @@
       </div>
 
       <form onsubmit="saveTransaction(event)">
+        <input type="hidden" id="editTxId" value="" />
         <div class="amount-display">
           <div class="tx-sub" style="margin-bottom:4px">Nominal (Rp)</div>
-          <input id="txNominal" class="amount-input" type="number" min="1" placeholder="0" required />
+          <input id="txNominal" class="money amount-input" type="text" inputmode="numeric" placeholder="0" required />
         </div>
 
         <div class="card">
@@ -205,40 +211,15 @@
           </div>
           <div class="form-group" id="groupKategori">
             <label class="form-label">Kategori</label>
-            <select id="txKategori" class="select-field">
-              <option>Makanan & Minuman</option>
-              <option>Belanja Bulanan</option>
-              <option>Belanja & Hiburan</option>
-              <option>Transportasi</option>
-              <option>Transportasi & Bensin</option>
-              <option>Tagihan</option>
-              <option>Tagihan & Utilitas</option>
-              <option>Kesehatan</option>
-              <option>Pendidikan</option>
-              <option>Gaji Bulanan</option>
-              <option>Bonus</option>
-              <option>Usaha / Bisnis</option>
-            </select>
+            <select id="txKategori" class="select-field"></select>
           </div>
           <div class="form-group">
-            <label class="form-label">Dompet / Akun</label>
-            <select id="txAkun" class="select-field">
-              <option>Rekening Bank BCA</option>
-              <option>Rekening Bank Mandiri</option>
-              <option>Dompet Tunai</option>
-              <option>E-Wallet (GoPay/OVO/DANA)</option>
-              <option>Tabungan</option>
-            </select>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><label class="form-label" style="margin-bottom:0;">Dompet / Akun</label><button type="button" class="link-btn" style="font-size:11.5px;" onclick="openModal('modalWallets')">+ Atur Dompet</button></div>
+            <select id="txAkun" class="select-field"></select>
           </div>
           <div class="form-group" id="groupAkunTujuan" style="display:none;">
             <label class="form-label">Ke Akun Tujuan</label>
-            <select id="txAkunTujuan" class="select-field">
-              <option>Dompet Tunai</option>
-              <option>Rekening Bank BCA</option>
-              <option>Rekening Bank Mandiri</option>
-              <option>E-Wallet (GoPay/OVO/DANA)</option>
-              <option>Tabungan</option>
-            </select>
+            <select id="txAkunTujuan" class="select-field"></select>
           </div>
           <div class="form-group" style="margin-bottom:0">
             <label class="form-label">Catatan</label>
@@ -246,7 +227,7 @@
           </div>
         </div>
 
-        <button type="submit" class="btn btn-primary">Simpan Transaksi</button>
+        <button type="submit" id="btnSaveTx" class="btn btn-primary">Simpan Transaksi</button>
       </form>
     </section>
 
@@ -265,6 +246,7 @@
       <div id="analysisTabs" class="tabs-row">
         <button type="button" class="tab-btn active" onclick="setAnalysisTab('Pengeluaran', this)">Pengeluaran</button>
         <button type="button" class="tab-btn" onclick="setAnalysisTab('Pemasukan', this)">Pemasukan</button>
+        <button type="button" class="tab-btn" onclick="setAnalysisTab('Transfer', this)">Transfer</button>
       </div>
 
       <div class="card">
@@ -289,7 +271,7 @@
         <div style="width:36px"></div>
       </div>
 
-      <button class="btn btn-primary" style="margin-bottom:14px" onclick="openModal('modalAnggaran')">+ Buat Anggaran</button>
+      <button class="btn btn-primary" style="margin-bottom:14px" onclick="openBudgetModal()">+ Buat Anggaran</button>
 
       <div class="card">
         <div style="display:flex;justify-content:space-between;align-items:center;">
@@ -316,15 +298,20 @@
         <div style="width:36px"></div>
       </div>
 
-      <button class="btn btn-primary" style="margin-bottom:14px" onclick="openModal('modalTabungan')">+ Tambah Target</button>
+      <button class="btn btn-primary" style="margin-bottom:14px" onclick="openSavingModal()">+ Tambah Target</button>
 
-      <div class="card" style="display:flex;justify-content:space-between;align-items:center;">
+      <div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
         <div>
-          <div class="tx-sub">Total Tabungan</div>
-          <div id="savingTotal" style="font-size:22px;font-weight:800;">Rp 0</div>
+          <div class="tx-sub">Terkumpul di Target</div>
+          <div id="savingTotal" style="font-size:20px;font-weight:800;">Rp 0</div>
+        </div>
+        <div style="text-align:right;">
+          <div class="tx-sub">Saldo Dompet Tabungan</div>
+          <div id="savingWalletBalance" style="font-size:16px;font-weight:700;color:var(--primary);">Rp 0</div>
         </div>
       </div>
 
+      <div id="savingNote" class="tx-sub" style="margin:-4px 0 12px;"></div>
       <div id="savingList"></div>
     </section>
 
@@ -372,6 +359,35 @@
       </button>
     </section>
 
+    <!-- RIWAYAT -->
+    <section id="screen-riwayat" class="screen">
+      <div class="top-bar">
+        <button class="icon-btn" onclick="navigate('dashboard')">←</button>
+        <div class="top-bar-title">Semua Transaksi</div>
+        <div style="width:36px"></div>
+      </div>
+      <div class="card">
+        <input id="histSearch" class="input-field" type="search" placeholder="Cari catatan, kategori, dompet" oninput="renderRiwayat()" style="margin-bottom:8px" />
+        <select id="histType" class="select-field" onchange="renderRiwayat()" style="margin-bottom:8px">
+          <option value="">Semua jenis</option><option>Pemasukan</option><option>Pengeluaran</option><option>Transfer</option>
+        </select>
+        <select id="histWallet" class="select-field" onchange="renderRiwayat()" style="margin-bottom:8px"></select>
+        <select id="histCategory" class="select-field" onchange="renderRiwayat()"></select>
+      </div>
+      <div class="card"><div id="histList"></div></div>
+    </section>
+
+    <!-- TAGIHAN RUTIN -->
+    <section id="screen-tagihan" class="screen">
+      <div class="top-bar">
+        <button class="icon-btn" onclick="navigate('dashboard')">←</button>
+        <div class="top-bar-title">Tagihan Rutin</div>
+        <div style="width:36px"></div>
+      </div>
+      <button class="btn btn-primary" style="margin-bottom:14px" onclick="openBillModal()">+ Tambah Tagihan</button>
+      <div id="billList"></div>
+    </section>
+
     <!-- BOTTOM NAV -->
     <nav id="bottomNav" class="bottom-nav">
       <button class="nav-item active" data-nav="dashboard" onclick="navigate('dashboard')">
@@ -394,26 +410,18 @@
   <div id="modalAnggaran" class="modal-backdrop">
     <div class="modal-sheet">
       <div class="card-header">
-        <div class="card-title">Buat Anggaran Baru</div>
+        <div id="bgTitle" class="card-title">Buat Anggaran Baru</div>
         <button class="icon-btn ghost" onclick="closeModal('modalAnggaran')">✕</button>
       </div>
       <form onsubmit="addAnggaran(event)">
+        <input type="hidden" id="bgId" />
         <div class="form-group">
           <label class="form-label">Kategori</label>
-          <select id="bgKategori" class="select-field">
-            <option>Makanan & Minuman</option>
-            <option>Belanja Bulanan</option>
-            <option>Belanja & Hiburan</option>
-            <option>Transportasi</option>
-            <option>Transportasi & Bensin</option>
-            <option>Tagihan</option>
-            <option>Tagihan & Utilitas</option>
-            <option>Kesehatan</option>
-          </select>
+          <select id="bgKategori" class="select-field"></select>
         </div>
         <div class="form-group">
           <label class="form-label">Batas Anggaran (Rp)</label>
-          <input id="bgBatas" class="input-field" type="number" min="1" placeholder="1000000" required />
+          <input id="bgBatas" class="money input-field" type="text" inputmode="numeric" placeholder="1000000" required />
         </div>
         <button type="submit" class="btn btn-primary">Simpan Anggaran</button>
       </form>
@@ -424,17 +432,18 @@
   <div id="modalTabungan" class="modal-backdrop">
     <div class="modal-sheet">
       <div class="card-header">
-        <div class="card-title">Tambah Target Tabungan</div>
+        <div id="svTitle" class="card-title">Tambah Target Tabungan</div>
         <button class="icon-btn ghost" onclick="closeModal('modalTabungan')">✕</button>
       </div>
       <form onsubmit="addTabungan(event)">
+        <input type="hidden" id="svId" />
         <div class="form-group">
           <label class="form-label">Nama Impian / Target</label>
           <input id="svNama" class="input-field" type="text" placeholder="Dana Darurat / Laptop Baru" required />
         </div>
         <div class="form-group">
           <label class="form-label">Target Nominal (Rp)</label>
-          <input id="svTarget" class="input-field" type="number" min="1" placeholder="5000000" required />
+          <input id="svTarget" class="money input-field" type="text" inputmode="numeric" placeholder="5000000" required />
         </div>
         <div class="form-group">
           <label class="form-label">Target Waktu</label>
@@ -456,8 +465,12 @@
       <form onsubmit="submitTopup(event)">
         <input type="hidden" id="topupId" />
         <div class="form-group">
+          <label class="form-label">Ambil dari Dompet</label>
+          <select id="topupSource" class="select-field" required></select>
+        </div>
+        <div class="form-group">
           <label class="form-label">Nominal Setoran (Rp)</label>
-          <input id="topupNominal" class="input-field" type="number" min="1" placeholder="100000" required />
+          <input id="topupNominal" class="money input-field" type="text" inputmode="numeric" placeholder="100000" required />
         </div>
         <button type="submit" class="btn btn-primary">Simpan Setoran</button>
       </form>
@@ -468,26 +481,56 @@
   <div id="modalSettings" class="modal-backdrop">
     <div class="modal-sheet">
       <div class="card-header">
-        <div class="card-title">Pengaturan & Google Sheet</div>
+        <div class="card-title">Pengaturan</div>
         <button class="icon-btn ghost" onclick="closeModal('modalSettings')">✕</button>
       </div>
-      <form onsubmit="saveSettings(event)">
-        <div class="form-group">
-          <label class="form-label">URL Web App Google Apps Script</label>
-          <input id="settingScriptUrl" class="input-field" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
-          <div class="tx-sub" style="margin-top:4px;">Kosongkan jika ingin memakai penyimpanan lokal di HP.</div>
-        </div>
-        <button type="submit" class="btn btn-primary" style="margin-bottom:10px;">Simpan & Sinkronkan</button>
-      </form>
-      <a class="btn btn-outline" href="https://docs.google.com/spreadsheets/d/1svM9g4JmkN0DZuEjZ1_JdOjVtRh6VZESZ7EsrKfWwu0/edit?usp=sharing" target="_blank" style="text-decoration:none;margin-bottom:10px;">
-        Buka Google Sheet
-      </a>
+      <p id="syncStatus" class="tx-sub" style="margin-bottom:10px;"></p>
+      <button type="button" id="btnSync" class="btn btn-primary" style="margin-bottom:10px;" onclick="manualSync()">Sinkronkan Sekarang</button>
+      <a id="sheetLink" class="btn btn-outline" target="_blank" rel="noopener" style="text-decoration:none;margin-bottom:10px;">Buka Google Sheet</a>
+      <button type="button" class="btn btn-outline" style="margin-bottom:10px;" onclick="closeModal('modalSettings'); openModal('modalWallets');">
+        👛 Kelola Dompet / Akun
+      </button>
       <button class="btn btn-danger" onclick="handleLogout()">Keluar Akun</button>
+    </div>
+  </div>
+
+  <!-- MODAL KELOLA DOMPET / AKUN -->
+  <div id="modalWallets" class="modal-backdrop">
+    <div class="modal-sheet">
+      <div class="card-header">
+        <div class="card-title">Kelola Dompet / Akun</div>
+        <button class="icon-btn ghost" onclick="closeModal('modalWallets')">✕</button>
+      </div>
+      <form onsubmit="addWallet(event)" style="display:flex;gap:8px;margin-bottom:14px;">
+        <input id="newWalletName" class="input-field" type="text" placeholder="Nama dompet baru (mis. SeaBank)" required />
+        <button type="submit" class="btn btn-primary btn-sm" style="white-space:nowrap;">+ Tambah</button>
+      </form>
+      <div id="walletList"></div>
+    </div>
+  </div>
+
+  <!-- MODAL TAGIHAN -->
+  <div id="modalBill" class="modal-backdrop">
+    <div class="modal-sheet">
+      <div class="card-header">
+        <div id="billTitle" class="card-title">Tambah Tagihan</div>
+        <button class="icon-btn ghost" onclick="closeModal('modalBill')">✕</button>
+      </div>
+      <form onsubmit="saveBill(event)">
+        <input type="hidden" id="billId" />
+        <div class="form-group"><label class="form-label">Nama Tagihan</label><input id="billName" class="input-field" placeholder="Cicilan KPR" required /></div>
+        <div class="form-group"><label class="form-label">Nominal (Rp)</label><input id="billAmount" class="input-field money" type="text" inputmode="numeric" required /></div>
+        <div class="form-group"><label class="form-label">Jatuh tempo tiap tanggal</label><input id="billDay" class="input-field" type="number" min="1" max="31" required /></div>
+        <div class="form-group"><label class="form-label">Kategori</label><select id="billCategory" class="select-field"></select></div>
+        <div class="form-group"><label class="form-label">Bayar dari</label><select id="billWallet" class="select-field"></select></div>
+        <button type="submit" class="btn btn-primary">Simpan Tagihan</button>
+      </form>
     </div>
   </div>
 
   <script src="./assets/js/config.js"></script>
   <script src="./assets/js/db.js"></script>
+  <script src="./assets/js/export.js"></script>
   <script src="./assets/js/app.js"></script>
 </body>
 </html>

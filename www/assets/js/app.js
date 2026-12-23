@@ -1,665 +1,786 @@
 (function () {
-  let state = window.EPIN_DB.getState();
+  const DB = window.EPIN_DB;
+  const $ = id => document.getElementById(id);
   let currentTxType = 'Pemasukan';
   let currentAnalysisTab = 'Pengeluaran';
   let selectedExportFormat = 'csv';
+  const busy = new Set();
 
-  function formatRp(num) {
-    return 'Rp ' + Math.round(Number(num || 0)).toLocaleString('id-ID');
-  }
+  const INCOME_CATEGORIES = ['Gaji Bulanan', 'Bonus', 'Usaha / Bisnis', 'Lainnya'];
+  const EXPENSE_CATEGORIES = ['Makanan & Minuman', 'Belanja Bulanan', 'Hiburan', 'Transportasi', 'Tagihan & Utilitas', 'Tagihan KPR', 'Tagihan CC', 'Kesehatan', 'Pendidikan', 'Lainnya'];
+  const ICONS = {
+    'Makanan & Minuman': '🍽️', 'Belanja Bulanan': '🛒', 'Hiburan': '🛍️', 'Transportasi': '🚗', 'Tagihan & Utilitas': '💡',
+    'Tagihan KPR': '🏠', 'Tagihan CC': '💳', 'Kesehatan': '💊', 'Pendidikan': '📚', 'Gaji Bulanan': '💰', 'Bonus': '🎁',
+    'Usaha / Bisnis': '💼', 'Lainnya': '📌', 'Transfer': '🔁'
+  };
 
+  const data = () => DB.data();
+  const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const formatRp = n => 'Rp ' + Math.round(Number(n || 0)).toLocaleString('id-ID');
+  const icon = c => ICONS[c] || '💳';
+  const parseMoney = id => Number($(id).value.replace(/\D/g, ''));
+  const setMoney = (id, n) => { $(id).value = n ? Math.round(n).toLocaleString('id-ID') : ''; };
+  const newId = prefix => `${prefix}-${Date.now()}`;
+  const sum = list => list.reduce((s, t) => s + Number(t.nominal || 0), 0);
+  const options = (list, selected) => list.map(v => `<option value="${esc(v)}"${v === selected ? ' selected' : ''}>${esc(v)}</option>`).join('');
+  const actionBtn = (action, id, label, title) => `<button type="button" class="del-btn" data-action="${action}" data-id="${esc(id)}" title="${title}">${label}</button>`;
+
+  // Tanggal lokal (toISOString() memakai UTC sehingga bergeser sehari di Indonesia)
+  const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const today = () => ymd(new Date());
+  const currentMonth = () => today().slice(0, 7);
+  const MONTHS = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+  const monthLabel = ym => `${MONTHS[Number(ym.slice(5, 7)) - 1] || ''} ${ym.slice(0, 4)}`;
+  const sorted = list => [...list].sort((a, b) => String(b.tanggal).localeCompare(String(a.tanggal)) || String(b.id).localeCompare(String(a.id)));
+
+  let toastTimer;
   function showToast(msg) {
-    const el = document.getElementById('toast');
-    el.textContent = msg;
-    el.classList.add('show');
-    setTimeout(() => el.classList.remove('show'), 2600);
+    $('toast').textContent = msg;
+    $('toast').classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => $('toast').classList.remove('show'), 3000);
   }
 
-  function getCategoryIcon(cat) {
-    const map = {
-      'Makanan & Minuman': '🍽️',
-      'Belanja Bulanan': '🛒',
-      'Belanja & Hiburan': '🛍️',
-      'Transportasi': '🚗',
-      'Transportasi & Bensin': '⛽',
-      'Tagihan': '🧾',
-      'Tagihan & Utilitas': '💡',
-      'Kesehatan': '💊',
-      'Pendidikan': '📚',
-      'Gaji Bulanan': '💰',
-      'Bonus': '🎁',
-      'Usaha / Bisnis': '💼',
-      'Transfer': '🔁'
-    };
-    return map[cat] || '💳';
+  // Cegah data dobel akibat tombol ditekan dua kali
+  async function once(name, fn) {
+    if (busy.has(name)) return;
+    busy.add(name);
+    try { await fn(); } finally { busy.delete(name); }
   }
 
-  function getCurrentMonth() {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-  }
-
-  function getMonthLabel(ym) {
-    const months = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
-    const [y, m] = ym.split('-');
-    return `${months[Number(m) - 1] || ''} ${y}`;
-  }
-
-  function getFilteredTxByPeriod(startDate, endDate) {
-    return state.transaksi.filter(t => {
-      const d = String(t.tanggal || '').slice(0, 10);
-      if (startDate && d < startDate) return false;
-      if (endDate && d > endDate) return false;
-      return true;
+  /* ---------- Dompet ---------- */
+  function walletBalances() {
+    const bal = {};
+    data().wallets.forEach(w => { bal[w] = 0; });
+    data().transaksi.forEach(t => {
+      const n = Number(t.nominal || 0);
+      if (t.tipe === 'Pemasukan') bal[t.akun] = (bal[t.akun] || 0) + n;
+      else bal[t.akun] = (bal[t.akun] || 0) - n;
+      if (t.tipe === 'Transfer') bal[t.akun_tujuan] = (bal[t.akun_tujuan] || 0) + n;
     });
+    return bal;
   }
 
-  // NAVIGATION
-  window.navigate = function (screenId) {
+  const walletRow = (name, value, extra) => `
+    <div class="tx-item">
+      <div class="tx-left"><div class="tx-icon">👛</div><div><div class="tx-title">${esc(name)}</div></div></div>
+      <div class="tx-amount ${value < 0 ? 'expense' : ''}">${value < 0 ? '-' : ''}${formatRp(Math.abs(value))}</div>${extra || ''}
+    </div>`;
+
+  function renderWalletManager() {
+    const bal = walletBalances();
+    $('walletList').innerHTML = data().wallets.map(w => walletRow(w, bal[w], w === 'Tabungan' ? '' :
+      actionBtn('renameWallet', w, '✏️', 'Ubah nama') + actionBtn('deleteWallet', w, '🗑', 'Hapus'))).join('');
+  }
+
+  function walletNameTaken(name) {
+    return data().wallets.some(w => w.toLowerCase() === name.toLowerCase());
+  }
+
+  window.addWallet = function (e) {
+    e.preventDefault();
+    const name = $('newWalletName').value.trim();
+    if (!name) return;
+    if (walletNameTaken(name)) return showToast('Nama dompet sudah ada');
+    data().wallets.push(name);
+    DB.save();
+    $('newWalletName').value = '';
+    refresh();
+    showToast(`Dompet "${name}" ditambahkan`);
+  };
+
+  function renameWallet(old) {
+    const name = (prompt('Nama dompet baru:', old) || '').trim();
+    if (!name || name === old) return;
+    if (name.toLowerCase() !== old.toLowerCase() && walletNameTaken(name)) return showToast('Nama dompet sudah ada');
+    const d = data();
+    d.wallets[d.wallets.indexOf(old)] = name;
+    d.transaksi.forEach(t => {
+      if (t.akun !== old && t.akun_tujuan !== old) return;
+      if (t.akun === old) t.akun = name;
+      if (t.akun_tujuan === old) t.akun_tujuan = name;
+      DB.upsert('transaksi', t, true);
+    });
+    d.tagihan.forEach(b => { if (b.akun === old) b.akun = name; });
+    DB.save();
+    refresh();
+  }
+
+  function deleteWallet(name) {
+    const d = data();
+    if (d.transaksi.some(t => t.akun === name || t.akun_tujuan === name)) {
+      return showToast('Dompet masih punya transaksi. Ubah namanya, atau hapus transaksinya dulu.');
+    }
+    if (!confirm(`Hapus dompet "${name}"?`)) return;
+    d.wallets = d.wallets.filter(w => w !== name);
+    DB.save();
+    refresh();
+  }
+
+  /* ---------- Navigasi ---------- */
+  const renderers = {
+    dashboard: renderDashboard, analisis: renderAnalisis, anggaran: renderAnggaran,
+    tabungan: renderTabungan, riwayat: renderRiwayat, tagihan: renderTagihan
+  };
+  const activeScreen = () => document.querySelector('.screen.active').id.replace('screen-', '');
+
+  function refresh() {
+    const id = activeScreen();
+    if (renderers[id]) renderers[id]();
+    if ($('modalWallets').classList.contains('open')) renderWalletManager();
+    if (id === 'catat') populateWalletOptions($('txAkun').value, $('txAkunTujuan').value);
+    renderSyncStatus();
+  }
+
+  window.navigate = function (screenId, keepEditState) {
+    if (!['login', 'register'].includes(screenId) && !DB.session) screenId = 'login';
     document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
-    const target = document.getElementById('screen-' + screenId);
-    if (target) target.classList.add('active');
-
-    const nav = document.getElementById('bottomNav');
-    nav.classList.toggle('visible', !['login', 'register'].includes(screenId));
-
-    document.querySelectorAll('.nav-item').forEach(btn => {
-      btn.classList.toggle('active', btn.dataset.nav === screenId);
-    });
-
-    if (screenId === 'dashboard') renderDashboard();
-    if (screenId === 'analisis') renderAnalisis();
-    if (screenId === 'anggaran') renderAnggaran();
-    if (screenId === 'tabungan') renderTabungan();
+    $('screen-' + screenId).classList.add('active');
+    $('bottomNav').classList.toggle('visible', !['login', 'register'].includes(screenId));
+    document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.nav === screenId));
+    if (screenId === 'catat' && !keepEditState) resetCatatForm();
+    if (screenId === 'riwayat') initFilters();
     if (screenId === 'ekspor') initExportDates();
+    if (renderers[screenId]) renderers[screenId]();
     window.scrollTo(0, 0);
   };
 
   window.openModal = function (id) {
-    if (id === 'modalSettings') {
-      document.getElementById('settingScriptUrl').value = window.EPIN_DB.getScriptUrl();
+    if (id === 'modalWallets') renderWalletManager();
+    $(id).classList.add('open');
+    if (id === 'modalSettings') renderSyncStatus();
+  };
+  window.closeModal = id => $(id).classList.remove('open');
+
+  /* ---------- Akun & sinkron ---------- */
+  async function syncNow(announce) {
+    if (!DB.canSync()) {
+      if (announce) showToast('Akun ini tersimpan di HP saja. Google Sheet terhubung ke akun lain.');
+      return;
     }
-    document.getElementById(id).classList.add('open');
-  };
+    if (announce) showToast('Menyinkronkan...');
+    const r = await DB.sync();
+    refresh();
+    if (!r.ok) showToast('Gagal sinkron. Data aman di HP dan akan dikirim ulang.');
+    else if (announce) showToast('Sinkronisasi selesai');
+  }
+  window.manualSync = () => syncNow(true);
 
-  window.closeModal = function (id) {
-    document.getElementById(id).classList.remove('open');
-  };
+  function renderSyncStatus() {
+    if (!$('syncStatus')) return;
+    const mine = DB.canSync();
+    const pending = data().queue.length;
+    $('syncStatus').textContent = !mine ? 'Akun ini tersimpan di HP saja.'
+      : pending ? `${pending} perubahan menunggu dikirim ke Google Sheet.` : 'Semua perubahan sudah terkirim.';
+    $('btnSync').style.display = mine ? '' : 'none';
+    $('sheetLink').style.display = mine ? '' : 'none';
+  }
 
-  // AUTH (Real local account validation + Google Sheet sync)
-  window.handleRegister = async function (e) {
+  window.handleRegister = function (e) {
     e.preventDefault();
-    const nama = document.getElementById('regNama').value.trim();
-    const email = document.getElementById('regEmail').value.trim().toLowerCase();
-    const telepon = document.getElementById('regTelepon').value.trim();
-    const pass = document.getElementById('regPassword').value;
-    const confirm = document.getElementById('regConfirm').value;
+    once('auth', async () => {
+      const nama = $('regNama').value.trim();
+      const email = $('regEmail').value.trim().toLowerCase();
+      const telepon = $('regTelepon').value.trim();
+      const pass = $('regPassword').value;
+      if (!nama || !email || !pass) return showToast('Lengkapi semua field wajib');
+      if (pass.length < 4) return showToast('Kata sandi minimal 4 karakter');
+      if (pass !== $('regConfirm').value) return showToast('Konfirmasi kata sandi tidak cocok');
+      if (DB.users.some(u => u.email === email)) return showToast('Email sudah terdaftar, silakan masuk');
 
-    if (!nama || !email || !pass) return showToast('Lengkapi semua field wajib');
-    if (pass.length < 4) return showToast('Kata sandi minimal 4 karakter');
-    if (pass !== confirm) return showToast('Konfirmasi kata sandi tidak cocok');
-
-    if (state.users.some(u => u.email === email)) {
-      return showToast('Email sudah terdaftar, silakan masuk');
-    }
-
-    const user = { id: 'USR-' + Date.now(), nama, email, telepon, password: pass };
-    state.users.push(user);
-    state.session = { id: user.id, nama: user.nama, email: user.email, telepon: user.telepon };
-    window.EPIN_DB.saveState(state);
-
-    if (window.EPIN_DB.hasRemote()) {
-      await window.EPIN_DB.postRemote({ action: 'register', nama, email, telepon, password: pass });
-    }
-
-    showToast('Akun berhasil dibuat!');
-    navigate('dashboard');
+      const user = { id: newId('USR'), nama, email, telepon, ...(await DB.hashPassword(pass)), remotePending: true };
+      DB.users.push(user);
+      DB.setSession(user);
+      e.target.reset();
+      navigate('dashboard');
+      showToast('Akun berhasil dibuat');
+      await pushAccount(user, pass);
+      await syncNow(false);
+    });
   };
 
-  window.handleLogin = async function (e) {
+  async function pushAccount(user, password) {
+    if (!user.remotePending || !DB.hasRemote()) return;
+    const r = await DB.api({ action: 'register', nama: user.nama, email: user.email, telepon: user.telepon, password });
+    if (r) { user.remotePending = false; DB.save(); }
+  }
+
+  window.handleLogin = function (e) {
     e.preventDefault();
-    const identifier = document.getElementById('loginIdentifier').value.trim().toLowerCase();
-    const password = document.getElementById('loginPassword').value;
+    once('auth', async () => {
+      const identifier = $('loginIdentifier').value.trim().toLowerCase();
+      const password = $('loginPassword').value;
+      if (!identifier || !password) return showToast('Isi email/HP dan kata sandi');
+      showToast('Memeriksa akun...');
 
-    if (!identifier || !password) return showToast('Isi email/HP dan kata sandi');
+      let user = DB.users.find(u => u.email === identifier || (u.telepon && u.telepon === identifier));
+      let verified = false;
+      if (user) verified = (await DB.hashPassword(password, user.salt)).hash === user.hash;
 
-    // 1. Cek di Google Sheet jika terhubung
-    if (window.EPIN_DB.hasRemote()) {
-      const res = await window.EPIN_DB.postRemote({ action: 'login', identifier, password });
-      if (res && res.status === 'ok') {
-        state.session = res.user;
-        window.EPIN_DB.saveState(state);
-        state = await window.EPIN_DB.syncFromSheet();
-        showToast('Berhasil masuk & sinkron Google Sheet!');
-        return navigate('dashboard');
+      if (!verified) {
+        const r = DB.hasRemote() ? await DB.api({ action: 'login', identifier, password }) : null;
+        if (!r || r.status !== 'ok' || !r.user) {
+          return showToast(r ? 'Akun belum terdaftar atau kata sandi salah' : 'Tidak bisa menghubungi server dan akun tidak cocok di HP ini');
+        }
+        const email = String(r.user.email || identifier).toLowerCase();
+        user = DB.users.find(u => u.email === email);
+        if (!user) { user = { id: r.user.id || newId('USR'), email }; DB.users.push(user); }
+        Object.assign(user, { nama: r.user.nama || user.nama || email, telepon: String(r.user.telepon || user.telepon || ''), remotePending: false }, await DB.hashPassword(password));
       }
-    }
 
-    // 2. Cek akun lokal
-    const found = state.users.find(u => (u.email === identifier || (u.telepon && u.telepon === identifier)) && u.password === password);
-    if (!found) {
-      return showToast('Akun belum terdaftar atau kata sandi salah. Silakan Daftar dulu.');
-    }
-
-    state.session = { id: found.id, nama: found.nama, email: found.email, telepon: found.telepon };
-    window.EPIN_DB.saveState(state);
-    showToast('Selamat datang kembali, ' + found.nama + '!');
-    navigate('dashboard');
-  };
-
-
-  window.handleSocialAuth = function (provider) {
-    showToast(`Login ${provider} adalah fitur tambahan. Silakan daftar dengan email.`);
-    navigate('register');
+      DB.setSession(user);
+      $('loginPassword').value = '';
+      navigate('dashboard');
+      showToast('Selamat datang, ' + user.nama);
+      await pushAccount(user, password);
+      await syncNow(false);
+    });
   };
 
   window.handleLogout = function () {
-    state.session = null;
-    window.EPIN_DB.saveState(state);
+    DB.setSession(null);
     closeModal('modalSettings');
     navigate('login');
   };
 
-  // SETTINGS (Google Sheet Web App URL)
-  window.saveSettings = async function (e) {
-    e.preventDefault();
-    const url = document.getElementById('settingScriptUrl').value.trim();
-    state.scriptUrl = url;
-    window.EPIN_DB.saveState(state);
-    if (url) {
-      showToast('Menghubungkan & sinkronisasi...');
-      state = await window.EPIN_DB.syncFromSheet();
-      showToast('Sinkronisasi Google Sheet selesai!');
-      renderDashboard();
-    } else {
-      showToast('URL dikosongkan (mode penyimpanan lokal)');
-    }
-    closeModal('modalSettings');
-  };
-
-  window.manualSync = async function () {
-    if (!window.EPIN_DB.hasRemote()) {
-      return showToast('Isi URL Apps Script di menu Pengaturan dulu');
-    }
-    showToast('Menyinkronkan data...');
-    state = await window.EPIN_DB.syncFromSheet();
-    renderDashboard();
-    showToast('Data terbaru berhasil dimuat!');
-  };
-
-  // DASHBOARD (100% real calculations)
-  function renderDashboard() {
-    const user = state.session || { nama: 'Pengguna' };
-    document.getElementById('dashUserName').textContent = user.nama;
-    const initials = user.nama.split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase();
-    document.getElementById('dashAvatar').textContent = initials || 'EP';
-
-    const totalIn = state.transaksi.filter(t => t.tipe === 'Pemasukan').reduce((s, t) => s + Number(t.nominal), 0);
-    const totalOut = state.transaksi.filter(t => t.tipe === 'Pengeluaran').reduce((s, t) => s + Number(t.nominal), 0);
-    const saldo = totalIn - totalOut;
-
-    document.getElementById('dashSaldo').textContent = formatRp(saldo);
-    document.getElementById('dashPemasukan').textContent = formatRp(totalIn);
-    document.getElementById('dashPengeluaran').textContent = formatRp(totalOut);
-
-    const currentMonth = getCurrentMonth();
-    const monthTx = state.transaksi.filter(t => String(t.tanggal).startsWith(currentMonth));
-    renderDonut('dashDonut', 'dashLegend', monthTx, 'Pengeluaran');
-
-    const txContainer = document.getElementById('dashRecentTx');
-    if (state.transaksi.length === 0) {
-      txContainer.innerHTML = '<div class="empty-state">Belum ada transaksi.<br/>Tekan tombol <strong>+</strong> di bawah untuk mulai mencatat.</div>';
-      return;
-    }
-
-    const recent = [...state.transaksi].sort((a, b) => String(b.tanggal).localeCompare(String(a.tanggal)) || String(b.id).localeCompare(String(a.id))).slice(0, 8);
-    txContainer.innerHTML = recent.map(tx => {
-      const cls = tx.tipe === 'Pemasukan' ? 'income' : (tx.tipe === 'Transfer' ? 'transfer' : 'expense');
-      const prefix = tx.tipe === 'Pemasukan' ? '+' : (tx.tipe === 'Transfer' ? '⇄ ' : '-');
-      const sub = tx.tipe === 'Transfer' ? `${tx.akun} → ${tx.akun_tujuan || ''}` : `${tx.kategori} • ${tx.akun}`;
-      return `
-        <div class="tx-item">
-          <div class="tx-left">
-            <div class="tx-icon">${tx.tipe === 'Transfer' ? '🔁' : getCategoryIcon(tx.kategori)}</div>
-            <div style="min-width:0">
-              <div class="tx-title">${tx.catatan || tx.kategori}</div>
-              <div class="tx-sub">${sub}</div>
-            </div>
-          </div>
-          <div style="display:flex;align-items:center;gap:6px;">
-            <div>
-              <div class="tx-amount ${cls}">${prefix}${formatRp(tx.nominal)}</div>
-              <div class="tx-sub" style="text-align:right">${tx.tanggal}</div>
-            </div>
-            <button class="del-btn" onclick="deleteTransaction('${tx.id}')" title="Hapus">🗑</button>
-          </div>
+  /* ---------- Daftar transaksi ---------- */
+  function txRow(tx) {
+    const transfer = tx.tipe === 'Transfer';
+    const cls = tx.tipe === 'Pemasukan' ? 'income' : transfer ? 'transfer' : 'expense';
+    const prefix = tx.tipe === 'Pemasukan' ? '+' : transfer ? '⇄ ' : '-';
+    const sub = transfer ? `${tx.akun} → ${tx.akun_tujuan || ''}` : `${tx.kategori} • ${tx.akun}`;
+    return `
+      <div class="tx-item">
+        <div class="tx-left">
+          <div class="tx-icon">${transfer ? '🔁' : icon(tx.kategori)}</div>
+          <div><div class="tx-title">${esc(tx.catatan || tx.kategori)}</div><div class="tx-sub">${esc(sub)}</div></div>
         </div>
-      `;
-    }).join('');
+        <div style="display:flex;align-items:center;gap:4px;">
+          <div><div class="tx-amount ${cls}">${prefix}${formatRp(tx.nominal)}</div><div class="tx-sub" style="text-align:right">${esc(tx.tanggal)}</div></div>
+          ${actionBtn('editTx', tx.id, '✏️', 'Ubah')}${actionBtn('deleteTx', tx.id, '🗑', 'Hapus')}
+        </div>
+      </div>`;
   }
+  const txList = (list, empty) => list.length ? sorted(list).map(txRow).join('') : `<div class="empty-state">${empty}</div>`;
+
+  function renderDashboard() {
+    const user = DB.session;
+    if (!user) return;
+    $('dashUserName').textContent = user.nama;
+    $('dashAvatar').textContent = String(user.nama).split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase() || 'EP';
+    const tx = data().transaksi;
+    const totalIn = sum(tx.filter(t => t.tipe === 'Pemasukan'));
+    const totalOut = sum(tx.filter(t => t.tipe === 'Pengeluaran'));
+    $('dashSaldo').textContent = formatRp(totalIn - totalOut);
+    $('dashPemasukan').textContent = formatRp(totalIn);
+    $('dashPengeluaran').textContent = formatRp(totalOut);
+    const bal = walletBalances();
+    $('dashWallets').innerHTML = Object.keys(bal).map(w => walletRow(w, bal[w])).join('');
+
+    const due = data().tagihan.filter(b => !billPaid(b) && billDaysLeft(b) <= 7);
+    $('dashBills').innerHTML = due.length ? `<div class="card" data-action="openBills" data-id="" style="border-color:var(--accent-orange);cursor:pointer;">
+      <div class="card-title">🔔 Tagihan perlu dibayar</div>
+      ${due.map(b => `<div class="tx-sub" style="margin-top:6px;">${esc(b.nama)} — ${formatRp(b.nominal)} (${dueText(b)})</div>`).join('')}</div>` : '';
+
+    renderDonut('dashDonut', 'dashLegend', tx.filter(t => String(t.tanggal).startsWith(currentMonth())), 'Pengeluaran');
+    $('dashRecentTx').innerHTML = txList(sorted(tx).slice(0, 8), 'Belum ada transaksi.<br/>Tekan tombol <strong>+</strong> di bawah untuk mulai mencatat.');
+  }
+
+  function initFilters() {
+    const keep = (id, label, list) => {
+      const prev = $(id).value;
+      $(id).innerHTML = `<option value="">${label}</option>` + options(list, prev);
+    };
+    keep('histWallet', 'Semua dompet', data().wallets);
+    keep('histCategory', 'Semua kategori', [...new Set([...EXPENSE_CATEGORIES, ...INCOME_CATEGORIES])]);
+  }
+
+  function renderRiwayat() {
+    const q = $('histSearch').value.trim().toLowerCase();
+    const type = $('histType').value, wallet = $('histWallet').value, cat = $('histCategory').value;
+    const list = data().transaksi.filter(t =>
+      (!type || t.tipe === type) && (!cat || t.kategori === cat) &&
+      (!wallet || t.akun === wallet || t.akun_tujuan === wallet) &&
+      (!q || [t.catatan, t.kategori, t.akun, t.akun_tujuan].join(' ').toLowerCase().includes(q)));
+    $('histList').innerHTML = txList(list, 'Tidak ada transaksi yang cocok.');
+  }
+  window.renderRiwayat = renderRiwayat;
 
   function renderDonut(donutId, legendId, list, tipe) {
-    const filtered = list.filter(t => t.tipe === tipe);
     const totals = {};
-    let sum = 0;
-    filtered.forEach(t => {
-      const k = t.kategori || 'Lainnya';
+    list.filter(t => t.tipe === tipe).forEach(t => {
+      const k = tipe === 'Transfer' ? `${t.akun} → ${t.akun_tujuan}` : (t.kategori || 'Lainnya');
       totals[k] = (totals[k] || 0) + Number(t.nominal);
-      sum += Number(t.nominal);
     });
-
-    const colors = ['#0F9D76', '#F28C38', '#3B82F6', '#8B5CF6', '#EF4444'];
     const entries = Object.entries(totals).sort((a, b) => b[1] - a[1]);
-
-    if (sum === 0) {
-      document.getElementById(donutId).style.background = '#E2E8F0';
-      document.getElementById(legendId).innerHTML = `<div class="tx-sub">Belum ada ${tipe.toLowerCase()} pada periode ini</div>`;
+    const total = entries.reduce((s, e) => s + e[1], 0);
+    if (!total) {
+      $(donutId).style.background = '#E2E8F0';
+      $(legendId).innerHTML = `<div class="tx-sub">Belum ada ${tipe.toLowerCase()} pada periode ini</div>`;
       return;
     }
-
+    const colors = ['#0F9D76', '#F28C38', '#3B82F6', '#8B5CF6', '#EF4444'];
     const top = entries.slice(0, 4);
-    const otherSum = entries.slice(4).reduce((s, e) => s + e[1], 0);
-    if (otherSum > 0) top.push(['Lainnya', otherSum]);
-
+    const rest = entries.slice(4).reduce((s, e) => s + e[1], 0);
+    if (rest) top.push(['Kategori lain', rest]);
     let deg = 0;
-    const stops = top.map(([, val], i) => {
-      const pct = (val / sum) * 100;
-      const next = deg + pct;
-      const stop = `${colors[i % colors.length]} ${deg}% ${next}%`;
+    $(donutId).style.background = `conic-gradient(${top.map(([, v], i) => {
+      const next = deg + (v / total) * 100;
+      const stop = `${colors[i]} ${deg}% ${next}%`;
       deg = next;
       return stop;
-    });
-    document.getElementById(donutId).style.background = `conic-gradient(${stops.join(', ')})`;
-
-    document.getElementById(legendId).innerHTML = top.map(([cat, val], i) => `
-      <div class="legend-item">
-        <span><i class="legend-dot" style="background:${colors[i % colors.length]}"></i>${cat}</span>
-        <strong>${Math.round((val / sum) * 100)}%</strong>
-      </div>
-    `).join('');
+    }).join(', ')})`;
+    $(legendId).innerHTML = top.map(([c, v], i) => `
+      <div class="legend-item"><span><i class="legend-dot" style="background:${colors[i]}"></i>${esc(c)}</span><strong>${Math.round((v / total) * 100)}%</strong></div>`).join('');
   }
 
-  // CATAT TRANSAKSI (Pemasukan, Pengeluaran, Transfer)
-  window.setTxType = function (tipe, btn) {
-    currentTxType = tipe;
-    document.querySelectorAll('#txTypeTabs .tab-btn').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-
-    document.getElementById('groupKategori').style.display = tipe === 'Transfer' ? 'none' : 'block';
-    document.getElementById('groupAkunTujuan').style.display = tipe === 'Transfer' ? 'block' : 'none';
-  };
-
-  window.saveTransaction = async function (e) {
-    e.preventDefault();
-    const nominal = Number(document.getElementById('txNominal').value);
-    if (!nominal || nominal <= 0) return showToast('Masukkan nominal lebih dari 0');
-
-    const tx = {
-      id: 'TX-' + Date.now(),
-      tipe: currentTxType,
-      nominal,
-      tanggal: document.getElementById('txTanggal').value,
-      kategori: currentTxType === 'Transfer' ? 'Transfer' : document.getElementById('txKategori').value,
-      akun: document.getElementById('txAkun').value,
-      akun_tujuan: currentTxType === 'Transfer' ? document.getElementById('txAkunTujuan').value : '',
-      catatan: document.getElementById('txCatatan').value.trim() || (currentTxType === 'Transfer' ? 'Transfer antar akun' : document.getElementById('txKategori').value)
-    };
-
-    if (currentTxType === 'Transfer' && tx.akun === tx.akun_tujuan) {
-      return showToast('Akun asal dan tujuan tidak boleh sama');
-    }
-
-    state.transaksi.push(tx);
-    window.EPIN_DB.saveState(state);
-
-    if (window.EPIN_DB.hasRemote()) {
-      await window.EPIN_DB.postRemote({ action: 'addTransaksi', ...tx });
-    }
-
-    document.getElementById('txNominal').value = '';
-    document.getElementById('txCatatan').value = '';
-    showToast('Transaksi berhasil disimpan!');
-    navigate('dashboard');
-  };
-
-  window.deleteTransaction = async function (id) {
-    if (!confirm('Hapus transaksi ini?')) return;
-    state.transaksi = state.transaksi.filter(t => String(t.id) !== String(id));
-    window.EPIN_DB.saveState(state);
-    if (window.EPIN_DB.hasRemote()) {
-      await window.EPIN_DB.postRemote({ action: 'deleteTransaksi', id });
-    }
-    showToast('Transaksi dihapus');
-    renderDashboard();
-    if (document.getElementById('screen-analisis').classList.contains('active')) renderAnalisis();
-  };
-
-  // ANALISIS & GRAFIK (100% real data by month + 12-month bar chart)
   window.setAnalysisTab = function (tipe, btn) {
     currentAnalysisTab = tipe;
-    document.querySelectorAll('#analysisTabs .tab-btn').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
+    document.querySelectorAll('#analysisTabs .tab-btn').forEach(b => b.classList.toggle('active', b === btn));
     renderAnalisis();
   };
 
-  window.renderAnalisis = function () {
-    const picker = document.getElementById('analysisMonthPicker');
-    if (!picker.value) picker.value = getCurrentMonth();
-    const ym = picker.value;
-    const year = ym.split('-')[0];
-
-    const monthTx = state.transaksi.filter(t => String(t.tanggal).startsWith(ym));
+  function renderAnalisis() {
+    if (!$('analysisMonthPicker').value) $('analysisMonthPicker').value = currentMonth();
+    const ym = $('analysisMonthPicker').value;
+    const year = ym.slice(0, 4);
+    const monthTx = data().transaksi.filter(t => String(t.tanggal).startsWith(ym));
     renderDonut('analysisDonut', 'analysisLegend', monthTx, currentAnalysisTab);
 
-    // 12-month real bar chart
-    const months = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
-    const monthlyIn = Array(12).fill(0);
-    const monthlyOut = Array(12).fill(0);
-    state.transaksi.forEach(t => {
-      const d = String(t.tanggal || '');
-      if (d.startsWith(year + '-')) {
-        const mIdx = Number(d.slice(5, 7)) - 1;
-        if (mIdx >= 0 && mIdx < 12) {
-          if (t.tipe === 'Pemasukan') monthlyIn[mIdx] += Number(t.nominal);
-          if (t.tipe === 'Pengeluaran') monthlyOut[mIdx] += Number(t.nominal);
-        }
-      }
+    const inOf = Array(12).fill(0), outOf = Array(12).fill(0);
+    data().transaksi.filter(t => String(t.tanggal).startsWith(year + '-')).forEach(t => {
+      const m = Number(t.tanggal.slice(5, 7)) - 1;
+      if (t.tipe === 'Pemasukan') inOf[m] += Number(t.nominal);
+      if (t.tipe === 'Pengeluaran') outOf[m] += Number(t.nominal);
     });
-    const maxVal = Math.max(1, ...monthlyIn, ...monthlyOut);
+    const max = Math.max(1, ...inOf, ...outOf);
+    const h = v => (v > 0 ? Math.max(6, Math.round((v / max) * 88)) : 2);
+    $('analysisBarChart').innerHTML = MONTHS.map((m, i) => `
+      <div class="bar-col" title="${m} ${year} — Masuk: ${formatRp(inOf[i])}, Keluar: ${formatRp(outOf[i])}">
+        <div class="bar-pair"><div class="bar-in" style="height:${h(inOf[i])}px"></div><div class="bar-out" style="height:${h(outOf[i])}px"></div></div>
+        <span class="bar-label">${m.slice(0, 3)}</span>
+      </div>`).join('');
+    $('analysisList').innerHTML = txList(monthTx.filter(t => t.tipe === currentAnalysisTab), `Belum ada ${currentAnalysisTab.toLowerCase()} di ${monthLabel(ym)}.`);
+  }
+  window.renderAnalisis = renderAnalisis;
 
-    document.getElementById('analysisBarChart').innerHTML = months.map((m, i) => {
-      const hIn = monthlyIn[i] > 0 ? Math.max(6, Math.round((monthlyIn[i] / maxVal) * 88)) : 2;
-      const hOut = monthlyOut[i] > 0 ? Math.max(6, Math.round((monthlyOut[i] / maxVal) * 88)) : 2;
-      return `
-        <div class="bar-col" title="${m} ${year} — Masuk: ${formatRp(monthlyIn[i])}, Keluar: ${formatRp(monthlyOut[i])}">
-          <div class="bar-pair">
-            <div class="bar-in" style="height:${hIn}px"></div>
-            <div class="bar-out" style="height:${hOut}px"></div>
-          </div>
-          <span class="bar-label">${m}</span>
-        </div>
-      `;
-    }).join('');
+  /* ---------- Catat / ubah transaksi ---------- */
+  function populateWalletOptions(origin, dest) {
+    const w = data().wallets;
+    $('txAkun').innerHTML = options(w, w.includes(origin) ? origin : w[0]);
+    $('txAkunTujuan').innerHTML = options(w, w.includes(dest) ? dest : w[1] || w[0]);
+  }
 
-    const filtered = monthTx.filter(t => t.tipe === currentAnalysisTab);
-    const listEl = document.getElementById('analysisList');
-    if (filtered.length === 0) {
-      listEl.innerHTML = `<div class="empty-state">Belum ada ${currentAnalysisTab.toLowerCase()} di ${getMonthLabel(ym)}.</div>`;
-      return;
+  function showType(tipe, category) {
+    currentTxType = tipe;
+    document.querySelectorAll('#txTypeTabs .tab-btn').forEach(b => b.classList.toggle('active', b.textContent.trim() === tipe));
+    $('groupKategori').style.display = tipe === 'Transfer' ? 'none' : 'block';
+    $('groupAkunTujuan').style.display = tipe === 'Transfer' ? 'block' : 'none';
+    if (tipe !== 'Transfer') {
+      const list = tipe === 'Pemasukan' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
+      // Kategori lama dari Sheet tetap dipertahankan saat diubah
+      $('txKategori').innerHTML = options(category && !list.includes(category) ? [...list, category] : list, category);
     }
+  }
+  window.setTxType = tipe => showType(tipe);
 
-    listEl.innerHTML = filtered.map(tx => `
-      <div class="tx-item">
-        <div class="tx-left">
-          <div class="tx-icon">${getCategoryIcon(tx.kategori)}</div>
-          <div>
-            <div class="tx-title">${tx.kategori}</div>
-            <div class="tx-sub">${tx.catatan} • ${tx.tanggal}</div>
-          </div>
-        </div>
-        <div class="tx-amount ${currentAnalysisTab === 'Pemasukan' ? 'income' : 'expense'}">
-          ${currentAnalysisTab === 'Pemasukan' ? '+' : '-'}${formatRp(tx.nominal)}
-        </div>
-      </div>
-    `).join('');
+  function resetCatatForm() {
+    $('editTxId').value = '';
+    $('catatTitle').textContent = 'Pencatatan Keuangan';
+    $('btnSaveTx').textContent = 'Simpan Transaksi';
+    $('txNominal').value = '';
+    $('txCatatan').value = '';
+    $('txTanggal').value = today();
+    showType('Pemasukan');
+    populateWalletOptions();
+  }
+
+  const findTx = id => data().transaksi.find(t => String(t.id) === String(id));
+
+  function editTx(id) {
+    const tx = findTx(id);
+    if (!tx) return;
+    $('editTxId').value = tx.id;
+    $('catatTitle').textContent = 'Ubah Transaksi';
+    $('btnSaveTx').textContent = 'Perbarui Transaksi';
+    showType(tx.tipe, tx.kategori);
+    populateWalletOptions(tx.akun, tx.akun_tujuan);
+    setMoney('txNominal', tx.nominal);
+    $('txTanggal').value = tx.tanggal;
+    $('txCatatan').value = tx.catatan || '';
+    navigate('catat', true);
+  }
+
+  // Setoran target ditandai di ID (TP_<idTarget>_<waktu>) agar tetap terhubung setelah sinkron
+  const topupAmount = tx => (tx && tx.tipe === 'Transfer' && tx.akun_tujuan === 'Tabungan' ? Number(tx.nominal) : 0);
+  function adjustTarget(txId, delta) {
+    const m = /^TP_(.+)_\d+$/.exec(String(txId));
+    const target = m && data().tabungan.find(s => String(s.id) === m[1]);
+    if (!target || !delta) return;
+    target.terkumpul = Math.max(0, Number(target.terkumpul || 0) + delta);
+    DB.upsert('tabungan', target, true);
+  }
+
+  function addTx(tx) {
+    data().transaksi.push(tx);
+    DB.save();
+    DB.upsert('transaksi', tx);
+  }
+
+  window.saveTransaction = function (e) {
+    e.preventDefault();
+    const editId = $('editTxId').value;
+    const nominal = parseMoney('txNominal');
+    if (!nominal) return showToast('Masukkan nominal lebih dari 0');
+    const transfer = currentTxType === 'Transfer';
+    const tx = {
+      id: editId || newId('TX'),
+      tipe: currentTxType,
+      nominal,
+      tanggal: $('txTanggal').value,
+      kategori: transfer ? 'Transfer' : $('txKategori').value,
+      akun: $('txAkun').value,
+      akun_tujuan: transfer ? $('txAkunTujuan').value : '',
+      catatan: $('txCatatan').value.trim() || (transfer ? 'Transfer antar akun' : $('txKategori').value)
+    };
+    if (transfer && tx.akun === tx.akun_tujuan) return showToast('Akun asal dan tujuan tidak boleh sama');
+
+    if (editId) {
+      const list = data().transaksi;
+      const i = list.findIndex(t => String(t.id) === String(editId));
+      if (i === -1) return showToast('Transaksi sudah tidak ada');
+      const delta = topupAmount(tx) - topupAmount(list[i]);
+      list[i] = tx;
+      DB.save();
+      DB.upsert('transaksi', tx, true);
+      adjustTarget(tx.id, delta);
+    } else {
+      addTx(tx);
+    }
+    resetCatatForm(); // mencegah simpan dobel
+    navigate('dashboard');
+    showToast(editId ? 'Transaksi diperbarui' : 'Transaksi disimpan');
   };
 
-  // ANGGARAN (Terpakai dihitung otomatis dari transaksi Pengeluaran bulan ini!)
+  function removeItem(kind, id, question) {
+    if (!confirm(question)) return false;
+    data()[kind] = data()[kind].filter(x => String(x.id) !== String(id));
+    DB.save();
+    DB.remove(kind, id);
+    return true;
+  }
+
+  function deleteTx(id) {
+    const tx = findTx(id);
+    if (!removeItem('transaksi', id, 'Hapus transaksi ini?')) return;
+    adjustTarget(id, -topupAmount(tx));
+    refresh();
+    showToast('Transaksi dihapus');
+  }
+
+  /* ---------- Anggaran ---------- */
   function renderAnggaran() {
-    const currentMonth = getCurrentMonth();
-    const spentByCat = {};
-    state.transaksi
-      .filter(t => t.tipe === 'Pengeluaran' && String(t.tanggal).startsWith(currentMonth))
-      .forEach(t => {
-        spentByCat[t.kategori] = (spentByCat[t.kategori] || 0) + Number(t.nominal);
-      });
-
-    const totalBatas = state.anggaran.reduce((s, a) => s + Number(a.batas), 0);
-    const totalPakai = state.anggaran.reduce((s, a) => s + Number(spentByCat[a.kategori] || 0), 0);
-    const sisa = Math.max(0, totalBatas - totalPakai);
-    const pct = totalBatas ? Math.min(100, Math.round((totalPakai / totalBatas) * 100)) : 0;
-
-    document.getElementById('budgetSisa').textContent = formatRp(sisa);
-    document.getElementById('budgetTotal').textContent = 'dari ' + formatRp(totalBatas);
-    document.getElementById('budgetPct').textContent = pct + '%';
-
-    const listEl = document.getElementById('budgetList');
-    if (state.anggaran.length === 0) {
-      listEl.innerHTML = '<div class="card empty-state">Belum ada anggaran bulanan.<br/>Klik <strong>+ Buat Anggaran</strong> untuk mulai membatasi pengeluaran.</div>';
-      return;
-    }
-
-    listEl.innerHTML = state.anggaran.map(a => {
-      const used = Number(spentByCat[a.kategori] || 0);
-      const p = Number(a.batas) > 0 ? Math.round((used / Number(a.batas)) * 100) : 0;
-      const barW = Math.min(100, p);
-      const color = p >= 100 ? '#EF4444' : (p >= 80 ? '#F28C38' : '#0F9D76');
-      return `
-        <div class="card" style="padding:14px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;">
-            <strong style="font-size:13.5px;">${getCategoryIcon(a.kategori)} ${a.kategori}</strong>
-            <div style="display:flex;align-items:center;gap:8px;">
-              <span style="font-size:12px;font-weight:700;color:${color}">${p}%</span>
-              <button class="del-btn" onclick="deleteAnggaran('${a.id}')">🗑</button>
-            </div>
-          </div>
-          <div class="tx-sub" style="margin-top:4px;">${formatRp(used)} / ${formatRp(a.batas)} (Bulan ${getMonthLabel(currentMonth)})</div>
-          <div class="progress-track">
-            <div class="progress-fill" style="width:${barW}%;background:${color};"></div>
-          </div>
+    const ym = currentMonth();
+    const spent = {};
+    data().transaksi.filter(t => t.tipe === 'Pengeluaran' && String(t.tanggal).startsWith(ym))
+      .forEach(t => { spent[t.kategori] = (spent[t.kategori] || 0) + Number(t.nominal); });
+    const list = data().anggaran;
+    const totalBatas = list.reduce((s, a) => s + Number(a.batas), 0);
+    const totalPakai = [...new Set(list.map(a => a.kategori))].reduce((s, c) => s + (spent[c] || 0), 0);
+    $('budgetSisa').textContent = formatRp(Math.max(0, totalBatas - totalPakai));
+    $('budgetTotal').textContent = 'dari ' + formatRp(totalBatas);
+    $('budgetPct').textContent = (totalBatas ? Math.round((totalPakai / totalBatas) * 100) : 0) + '%';
+    $('budgetList').innerHTML = list.length ? list.map(a => {
+      const used = spent[a.kategori] || 0;
+      const p = a.batas > 0 ? Math.round((used / a.batas) * 100) : 0;
+      const color = p >= 100 ? '#EF4444' : p >= 80 ? '#F28C38' : '#0F9D76';
+      return `<div class="card" style="padding:14px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <strong style="font-size:13.5px;">${icon(a.kategori)} ${esc(a.kategori)}</strong>
+          <div style="display:flex;align-items:center;gap:8px;"><span style="font-size:12px;font-weight:700;color:${color}">${p}%</span>
+          ${actionBtn('editBudget', a.id, '✏️', 'Ubah')}${actionBtn('deleteBudget', a.id, '🗑', 'Hapus')}</div>
         </div>
-      `;
-    }).join('');
+        <div class="tx-sub" style="margin-top:4px;">${formatRp(used)} / ${formatRp(a.batas)} (Bulan ${monthLabel(ym)})</div>
+        <div class="progress-track"><div class="progress-fill" style="width:${Math.min(100, p)}%;background:${color};"></div></div>
+      </div>`;
+    }).join('') : '<div class="card empty-state">Belum ada anggaran bulanan.<br/>Klik <strong>+ Buat Anggaran</strong> untuk mulai membatasi pengeluaran.</div>';
   }
 
-  window.addAnggaran = async function (e) {
+  window.openBudgetModal = function (item) {
+    $('bgTitle').textContent = item ? 'Ubah Anggaran' : 'Buat Anggaran Baru';
+    $('bgId').value = item ? item.id : '';
+    $('bgKategori').innerHTML = options(item && !EXPENSE_CATEGORIES.includes(item.kategori) ? [...EXPENSE_CATEGORIES, item.kategori] : EXPENSE_CATEGORIES, item && item.kategori);
+    setMoney('bgBatas', item && item.batas);
+    openModal('modalAnggaran');
+  };
+
+  window.addAnggaran = function (e) {
     e.preventDefault();
-    const kategori = document.getElementById('bgKategori').value;
-    const batas = Number(document.getElementById('bgBatas').value);
-    if (!batas || batas <= 0) return showToast('Masukkan batas anggaran yang valid');
-
-    const item = { id: 'BG-' + Date.now(), kategori, batas, periode: getCurrentMonth() };
-    state.anggaran.push(item);
-    window.EPIN_DB.saveState(state);
-    if (window.EPIN_DB.hasRemote()) await window.EPIN_DB.postRemote({ action: 'addAnggaran', ...item });
-
-    document.getElementById('bgBatas').value = '';
+    const id = $('bgId').value;
+    const kategori = $('bgKategori').value;
+    const batas = parseMoney('bgBatas');
+    if (!batas) return showToast('Masukkan batas anggaran yang valid');
+    const list = data().anggaran;
+    if (list.some(a => a.kategori === kategori && String(a.id) !== id)) {
+      return showToast(`Anggaran ${kategori} sudah ada. Ubah yang lama.`);
+    }
+    let item = list.find(a => String(a.id) === id);
+    if (item) Object.assign(item, { kategori, batas });
+    else { item = { id: newId('BG'), kategori, batas, periode: currentMonth() }; list.push(item); }
+    DB.save();
+    DB.upsert('anggaran', item, Boolean(id));
     closeModal('modalAnggaran');
+    $('bgId').value = '';
+    $('bgBatas').value = '';
     renderAnggaran();
-    showToast('Anggaran disimpan!');
+    showToast('Anggaran disimpan');
   };
 
-  window.deleteAnggaran = async function (id) {
-    if (!confirm('Hapus anggaran ini?')) return;
-    state.anggaran = state.anggaran.filter(a => String(a.id) !== String(id));
-    window.EPIN_DB.saveState(state);
-    if (window.EPIN_DB.hasRemote()) await window.EPIN_DB.postRemote({ action: 'deleteAnggaran', id });
-    renderAnggaran();
-    showToast('Anggaran dihapus');
-  };
-
-  // TABUNGAN (Custom nominal top-up + delete)
+  /* ---------- Tabungan ---------- */
   function renderTabungan() {
-    const total = state.tabungan.reduce((s, t) => s + Number(t.terkumpul || 0), 0);
-    document.getElementById('savingTotal').textContent = formatRp(total);
-
-    const listEl = document.getElementById('savingList');
-    if (state.tabungan.length === 0) {
-      listEl.innerHTML = '<div class="card empty-state">Belum ada target tabungan.<br/>Klik <strong>+ Tambah Target</strong> untuk mulai menabung.</div>';
-      return;
-    }
-
-    listEl.innerHTML = state.tabungan.map(s => {
-      const p = Number(s.target) > 0 ? Math.min(100, Math.round((Number(s.terkumpul || 0) / Number(s.target)) * 100)) : 0;
-      return `
-        <div class="card" style="padding:14px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;">
-            <strong style="font-size:13.5px;">${s.ikon || '🎯'} ${s.nama}</strong>
-            <div style="display:flex;align-items:center;gap:8px;">
-              <span style="font-size:12px;font-weight:700;color:var(--primary)">${p}%</span>
-              <button class="del-btn" onclick="deleteTabungan('${s.id}')">🗑</button>
-            </div>
-          </div>
-          <div class="tx-sub" style="margin-top:4px;">${formatRp(s.terkumpul)} / ${formatRp(s.target)}</div>
-          <div class="progress-track"><div class="progress-fill" style="width:${p}%"></div></div>
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;">
-            <span class="tx-sub">Target: ${s.deadline}</span>
-            <button class="btn btn-primary btn-sm" onclick="openTopupModal('${s.id}', '${s.nama.replace(/'/g, "\\'")}')">+ Nabung</button>
-          </div>
+    const list = data().tabungan;
+    const collected = list.reduce((s, t) => s + Number(t.terkumpul || 0), 0);
+    const wallet = walletBalances().Tabungan || 0;
+    $('savingTotal').textContent = formatRp(collected);
+    $('savingWalletBalance').textContent = (wallet < 0 ? '-' : '') + formatRp(Math.abs(wallet));
+    $('savingWalletBalance').style.color = wallet < 0 ? 'var(--accent-red)' : 'var(--primary)';
+    $('savingNote').textContent = collected > wallet
+      ? `⚠️ Target melebihi saldo dompet Tabungan sebesar ${formatRp(collected - wallet)}. Sesuaikan lewat tombol ✏️.`
+      : wallet > collected ? `Belum dialokasikan ke target: ${formatRp(wallet - collected)}` : '';
+    $('savingList').innerHTML = list.length ? list.map(s => {
+      const p = s.target > 0 ? Math.min(100, Math.round((Number(s.terkumpul || 0) / s.target) * 100)) : 0;
+      return `<div class="card" style="padding:14px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <strong style="font-size:13.5px;">${esc(s.ikon || '🎯')} ${esc(s.nama)}</strong>
+          <div style="display:flex;align-items:center;gap:8px;"><span style="font-size:12px;font-weight:700;color:var(--primary)">${p}%</span>
+          ${actionBtn('editSaving', s.id, '✏️', 'Ubah')}${actionBtn('deleteSaving', s.id, '🗑', 'Hapus')}</div>
         </div>
-      `;
-    }).join('');
+        <div class="tx-sub" style="margin-top:4px;">${formatRp(s.terkumpul)} / ${formatRp(s.target)}</div>
+        <div class="progress-track"><div class="progress-fill" style="width:${p}%"></div></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;">
+          <span class="tx-sub">Target: ${esc(s.deadline)}</span>
+          <button type="button" class="btn btn-primary btn-sm" data-action="topup" data-id="${esc(s.id)}">+ Nabung</button>
+        </div>
+      </div>`;
+    }).join('') : '<div class="card empty-state">Belum ada target tabungan.<br/>Klik <strong>+ Tambah Target</strong> untuk mulai menabung.</div>';
   }
 
-  window.openTopupModal = function (id, nama) {
-    document.getElementById('topupId').value = id;
-    document.getElementById('topupTargetName').textContent = nama;
-    document.getElementById('topupNominal').value = '';
-    openModal('modalTopup');
+  const findSaving = id => data().tabungan.find(s => String(s.id) === String(id));
+
+  window.openSavingModal = function (item) {
+    $('svTitle').textContent = item ? 'Ubah Target Tabungan' : 'Tambah Target Tabungan';
+    $('svId').value = item ? item.id : '';
+    $('svNama').value = item ? item.nama : '';
+    setMoney('svTarget', item && item.target);
+    $('svDeadline').value = item ? item.deadline : '';
+    openModal('modalTabungan');
   };
 
-  window.submitTopup = async function (e) {
+  window.addTabungan = function (e) {
     e.preventDefault();
-    const id = document.getElementById('topupId').value;
-    const nominal = Number(document.getElementById('topupNominal').value);
-    if (!nominal || nominal <= 0) return showToast('Masukkan nominal setoran yang valid');
+    const id = $('svId').value;
+    const nama = $('svNama').value.trim();
+    const target = parseMoney('svTarget');
+    const deadline = $('svDeadline').value.trim();
+    if (!nama || !target) return showToast('Lengkapi data target tabungan');
+    let item = id && findSaving(id);
+    if (item) Object.assign(item, { nama, target, deadline });
+    else { item = { id: newId('SV'), nama, terkumpul: 0, target, deadline, ikon: '🎯' }; data().tabungan.push(item); }
+    DB.save();
+    DB.upsert('tabungan', item, Boolean(id));
+    closeModal('modalTabungan');
+    $('svId').value = '';
+    $('svNama').value = '';
+    renderTabungan();
+    showToast('Target tabungan disimpan');
+  };
 
-    const item = state.tabungan.find(s => String(s.id) === String(id));
+  function openTopup(id) {
+    const item = findSaving(id);
     if (!item) return;
-    item.terkumpul = Number(item.terkumpul || 0) + nominal;
-    window.EPIN_DB.saveState(state);
+    $('topupId').value = id;
+    $('topupTargetName').textContent = item.nama;
+    $('topupNominal').value = '';
+    $('topupSource').innerHTML = options(data().wallets.filter(w => w !== 'Tabungan'));
+    openModal('modalTopup');
+  }
 
-    if (window.EPIN_DB.hasRemote()) {
-      await window.EPIN_DB.postRemote({ action: 'topupTabungan', id, nominal });
-    }
+  window.submitTopup = function (e) {
+    e.preventDefault();
+    const item = findSaving($('topupId').value);
+    const nominal = parseMoney('topupNominal');
+    const source = $('topupSource').value;
+    if (!nominal) return showToast('Masukkan nominal setoran yang valid');
+    if (!item || !source) return showToast('Pilih dompet asal');
+    if (nominal > (walletBalances()[source] || 0) && !confirm(`Saldo ${source} tidak cukup. Tetap catat?`)) return;
+    addTx({ id: `TP_${item.id}_${Date.now()}`, tipe: 'Transfer', nominal, tanggal: today(), kategori: 'Transfer', akun: source, akun_tujuan: 'Tabungan', catatan: 'Nabung: ' + item.nama });
+    item.terkumpul = Number(item.terkumpul || 0) + nominal;
+    DB.save();
+    DB.topup(item.id, nominal);
+    $('topupNominal').value = '';
     closeModal('modalTopup');
     renderTabungan();
-    showToast(`Berhasil nabung ${formatRp(nominal)}!`);
+    showToast(`Berhasil nabung ${formatRp(nominal)}`);
   };
 
-  window.addTabungan = async function (e) {
-    e.preventDefault();
-    const nama = document.getElementById('svNama').value.trim();
-    const target = Number(document.getElementById('svTarget').value);
-    const deadline = document.getElementById('svDeadline').value.trim();
-    if (!nama || !target || target <= 0) return showToast('Lengkapi data target tabungan');
-
-    const item = { id: 'SV-' + Date.now(), nama, terkumpul: 0, target, deadline, ikon: '🎯' };
-    state.tabungan.push(item);
-    window.EPIN_DB.saveState(state);
-    if (window.EPIN_DB.hasRemote()) await window.EPIN_DB.postRemote({ action: 'addTabungan', ...item });
-
-    document.getElementById('svNama').value = '';
-    document.getElementById('svTarget').value = '';
-    document.getElementById('svDeadline').value = '';
-    closeModal('modalTabungan');
-    renderTabungan();
-    showToast('Target tabungan dibuat!');
-  };
-
-  window.deleteTabungan = async function (id) {
-    if (!confirm('Hapus target tabungan ini?')) return;
-    state.tabungan = state.tabungan.filter(s => String(s.id) !== String(id));
-    window.EPIN_DB.saveState(state);
-    if (window.EPIN_DB.hasRemote()) await window.EPIN_DB.postRemote({ action: 'deleteTabungan', id });
-    renderTabungan();
-    showToast('Target tabungan dihapus');
-  };
-
-  // EKSPOR LAPORAN (Filter periode aktif + CSV / HTML-PDF / Excel-compatible)
-  function initExportDates() {
+  /* ---------- Tagihan rutin (tersimpan di HP) ---------- */
+  const billTxPrefix = b => `BILL_${b.id}_${currentMonth()}`;
+  const billPaid = b => data().transaksi.some(t => String(t.id).startsWith(billTxPrefix(b)));
+  function billDaysLeft(b) {
     const now = new Date();
-    const first = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0];
-    const last = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().split('T')[0];
-    if (!document.getElementById('expStart').value) document.getElementById('expStart').value = first;
-    if (!document.getElementById('expEnd').value) document.getElementById('expEnd').value = last;
+    const last = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    return Math.min(b.hari, last) - now.getDate();
+  }
+  const dueText = b => { const n = billDaysLeft(b); return n < 0 ? `terlambat ${-n} hari` : n === 0 ? 'jatuh tempo hari ini' : `${n} hari lagi`; };
+  const findBill = id => data().tagihan.find(b => b.id === id);
+
+  function renderTagihan() {
+    const list = [...data().tagihan].sort((a, b) => a.hari - b.hari);
+    $('billList').innerHTML = list.length ? list.map(b => {
+      const paid = billPaid(b);
+      return `<div class="card" style="padding:14px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <strong style="font-size:13.5px;">${icon(b.kategori)} ${esc(b.nama)}</strong>
+          <div>${actionBtn('editBill', b.id, '✏️', 'Ubah')}${actionBtn('deleteBill', b.id, '🗑', 'Hapus')}</div>
+        </div>
+        <div class="tx-sub">${formatRp(b.nominal)} • tiap tanggal ${b.hari} • ${esc(b.akun)}</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;">
+          <span class="tx-sub">${paid ? '✅ Lunas bulan ini' : dueText(b)}</span>
+          ${paid ? '' : `<button type="button" class="btn btn-primary btn-sm" data-action="payBill" data-id="${esc(b.id)}">Bayar</button>`}
+        </div>
+      </div>`;
+    }).join('') : '<div class="card empty-state">Belum ada tagihan rutin.<br/>Tambahkan KPR, kartu kredit, listrik, dan lainnya.</div>';
   }
 
-  window.setExportPreset = function (monthsBack, btn) {
-    document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
-    btn.classList.add('active');
-    const now = new Date();
-    if (monthsBack === 0) {
-      document.getElementById('expStart').value = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0];
-      document.getElementById('expEnd').value = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().split('T')[0];
-    } else if (monthsBack === 1) {
-      document.getElementById('expStart').value = new Date(now.getFullYear(), now.getMonth() - 1, 1).toISOString().split('T')[0];
-      document.getElementById('expEnd').value = new Date(now.getFullYear(), now.getMonth(), 0).toISOString().split('T')[0];
-    } else {
-      document.getElementById('expStart').value = new Date(now.getFullYear(), now.getMonth() - 2, 1).toISOString().split('T')[0];
-      document.getElementById('expEnd').value = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().split('T')[0];
-    }
+  window.openBillModal = function (b) {
+    $('billTitle').textContent = b ? 'Ubah Tagihan' : 'Tambah Tagihan';
+    $('billId').value = b ? b.id : '';
+    $('billName').value = b ? b.nama : '';
+    setMoney('billAmount', b && b.nominal);
+    $('billDay').value = b ? b.hari : '';
+    $('billCategory').innerHTML = options(EXPENSE_CATEGORIES, b ? b.kategori : 'Tagihan & Utilitas');
+    $('billWallet').innerHTML = options(data().wallets, b && b.akun);
+    openModal('modalBill');
+  };
+
+  window.saveBill = function (e) {
+    e.preventDefault();
+    const bill = {
+      id: $('billId').value || newId('BL'), nama: $('billName').value.trim(), nominal: parseMoney('billAmount'),
+      hari: Number($('billDay').value), kategori: $('billCategory').value, akun: $('billWallet').value
+    };
+    if (!bill.nama || !bill.nominal) return showToast('Lengkapi data tagihan');
+    const list = data().tagihan;
+    const i = list.findIndex(b => b.id === bill.id);
+    if (i === -1) list.push(bill); else list[i] = bill;
+    DB.save();
+    closeModal('modalBill');
+    renderTagihan();
+  };
+
+  function payBill(id) {
+    const b = findBill(id);
+    if (!b || billPaid(b) || !confirm(`Catat pembayaran ${b.nama} ${formatRp(b.nominal)} dari ${b.akun}?`)) return;
+    addTx({ id: `${billTxPrefix(b)}_${Date.now()}`, tipe: 'Pengeluaran', nominal: b.nominal, tanggal: today(), kategori: b.kategori, akun: b.akun, akun_tujuan: '', catatan: b.nama });
+    renderTagihan();
+  }
+
+  /* ---------- Ekspor ---------- */
+  function setRange(fromOffset, toOffset) {
+    const n = new Date();
+    $('expStart').value = ymd(new Date(n.getFullYear(), n.getMonth() + fromOffset, 1));
+    $('expEnd').value = ymd(new Date(n.getFullYear(), n.getMonth() + toOffset + 1, 0));
+  }
+  function initExportDates() { if (!$('expStart').value || !$('expEnd').value) setRange(0, 0); }
+
+  window.setExportPreset = function (preset, btn) {
+    document.querySelectorAll('.chip').forEach(c => c.classList.toggle('active', c === btn));
+    if (preset === 0) setRange(0, 0);
+    else if (preset === 1) setRange(-1, -1);
+    else setRange(-2, 0);
   };
 
   window.selectExportFormat = function (fmt, el) {
     selectedExportFormat = fmt;
     document.querySelectorAll('.export-option').forEach(o => {
-      o.classList.remove('selected');
-      o.querySelector('.opt-check').textContent = '○';
+      o.classList.toggle('selected', o === el);
+      o.querySelector('.opt-check').textContent = o === el ? '✓' : '○';
     });
-    el.classList.add('selected');
-    el.querySelector('.opt-check').textContent = '✓';
-    document.getElementById('exportBtnLabel').textContent = `Unduh Laporan (${fmt.toUpperCase()})`;
+    $('exportBtnLabel').textContent = `Unduh Laporan (${fmt.toUpperCase()})`;
   };
+
+  function pdfLines(list, start, end) {
+    const totalIn = sum(list.filter(t => t.tipe === 'Pemasukan'));
+    const totalOut = sum(list.filter(t => t.tipe === 'Pengeluaran'));
+    const col = (v, n) => String(v || '').slice(0, n).padEnd(n);
+    const lines = ['LAPORAN KEUANGAN E-PIN', `Periode: ${start} s/d ${end}`, '',
+      `Total Pemasukan  : ${formatRp(totalIn)}`, `Total Pengeluaran: ${formatRp(totalOut)}`, `Selisih          : ${formatRp(totalIn - totalOut)}`, '',
+      `${col('Tanggal', 10)} ${col('Tipe', 11)} ${col('Kategori', 18)} ${col('Akun', 24)} ${'Nominal'.padStart(16)}`, '-'.repeat(83)];
+    list.forEach(t => {
+      const akun = t.tipe === 'Transfer' ? `${t.akun} → ${t.akun_tujuan}` : t.akun;
+      lines.push(`${col(t.tanggal, 10)} ${col(t.tipe, 11)} ${col(t.kategori, 18)} ${col(akun, 24)} ${formatRp(t.nominal).padStart(16)}`);
+      if (t.catatan && t.catatan !== t.kategori) lines.push('           ' + String(t.catatan).slice(0, 72));
+    });
+    return lines;
+  }
 
   window.downloadReport = function () {
-    const start = document.getElementById('expStart').value;
-    const end = document.getElementById('expEnd').value;
-    const list = getFilteredTxByPeriod(start, end);
+    once('export', async () => {
+      const start = $('expStart').value, end = $('expEnd').value;
+      const list = sorted(data().transaksi.filter(t => (!start || t.tanggal >= start) && (!end || t.tanggal <= end))).reverse();
+      if (!list.length) return showToast('Tidak ada transaksi pada periode tersebut');
+      const isPdf = selectedExportFormat === 'pdf';
+      const name = `laporan-epin-${start}-sd-${end}.${isPdf ? 'pdf' : 'csv'}`;
+      try {
+        const bytes = isPdf ? EPIN_EXPORT.pdf(pdfLines(list, start, end)) : new TextEncoder().encode(EPIN_EXPORT.csv(list));
+        await EPIN_EXPORT.deliver(name, bytes, isPdf ? 'application/pdf' : 'text/csv;charset=utf-8');
+        showToast(`Laporan siap (${list.length} transaksi)`);
+      } catch (err) {
+        if (!/cancel/i.test(err && err.message)) showToast('Gagal mengekspor laporan');
+      }
+    });
+  };
 
-    if (list.length === 0) {
-      return showToast('Tidak ada transaksi pada periode tersebut');
-    }
-
-    if (selectedExportFormat === 'csv' || selectedExportFormat === 'xlsx') {
-      const header = 'ID,Tanggal,Tipe,Kategori,Akun,Akun Tujuan,Nominal,Catatan\n';
-      const rows = list.map(t => [
-        t.id, t.tanggal, t.tipe, t.kategori, t.akun, t.akun_tujuan || '', t.nominal,
-        `"${String(t.catatan || '').replace(/"/g, '""')}"`
-      ].join(','));
-      const blob = new Blob([header + rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `laporan-epin-${start}-sd-${end}.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
-      showToast(`Laporan (${list.length} transaksi) berhasil diunduh!`);
-    } else {
-      const totalIn = list.filter(t => t.tipe === 'Pemasukan').reduce((s, t) => s + Number(t.nominal), 0);
-      const totalOut = list.filter(t => t.tipe === 'Pengeluaran').reduce((s, t) => s + Number(t.nominal), 0);
-      const w = window.open('', '_blank');
-      w.document.write(`
-        <html><head><title>Laporan E-Pin</title>
-        <style>body{font-family:sans-serif;padding:24px;}table{width:100%;border-collapse:collapse;margin-top:16px;}th,td{border:1px solid #ddd;padding:8px;font-size:12px;text-align:left;}th{background:#0F9D76;color:#fff;}</style>
-        </head><body>
-        <h2>Laporan Keuangan E-Pin</h2>
-        <p>Periode: ${start} s/d ${end}</p>
-        <p><strong>Total Pemasukan:</strong> ${formatRp(totalIn)} | <strong>Total Pengeluaran:</strong> ${formatRp(totalOut)} | <strong>Selisih:</strong> ${formatRp(totalIn - totalOut)}</p>
-        <table><thead><tr><th>Tanggal</th><th>Tipe</th><th>Kategori</th><th>Akun</th><th>Catatan</th><th>Nominal</th></tr></thead>
-        <tbody>${list.map(t => `<tr><td>${t.tanggal}</td><td>${t.tipe}</td><td>${t.kategori}</td><td>${t.akun}</td><td>${t.catatan || ''}</td><td>${formatRp(t.nominal)}</td></tr>`).join('')}</tbody>
-        </table>
-        <script>window.print();</script></body></html>
-      `);
-      w.document.close();
+  /* ---------- Init ---------- */
+  const actions = {
+    editTx, deleteTx, renameWallet, deleteWallet, payBill,
+    openBills: () => navigate('tagihan'),
+    topup: openTopup,
+    editBudget: id => openBudgetModal(data().anggaran.find(a => String(a.id) === id)),
+    deleteBudget: id => { if (removeItem('anggaran', id, 'Hapus anggaran ini?')) renderAnggaran(); },
+    editSaving: id => openSavingModal(findSaving(id)),
+    deleteSaving: id => { if (removeItem('tabungan', id, 'Hapus target tabungan ini?')) renderTabungan(); },
+    editBill: id => openBillModal(findBill(id)),
+    deleteBill: id => {
+      if (!confirm('Hapus tagihan ini?')) return;
+      data().tagihan = data().tagihan.filter(b => b.id !== id);
+      DB.save();
+      renderTagihan();
     }
   };
 
-  // INIT
-  document.addEventListener('DOMContentLoaded', () => {
-    const today = new Date().toISOString().split('T')[0];
-    document.getElementById('txTanggal').value = today;
-    document.getElementById('analysisMonthPicker').value = getCurrentMonth();
-
-    // Auto-login jika session masih tersimpan
-    if (state.session) {
-      navigate('dashboard');
-    } else {
-      navigate('login');
+  document.addEventListener('click', e => {
+    const el = e.target.closest('[data-action]');
+    if (el) actions[el.dataset.action](el.dataset.id);
+  });
+  document.addEventListener('input', e => {
+    if (e.target.classList.contains('money')) {
+      const digits = e.target.value.replace(/\D/g, '').slice(0, 15);
+      e.target.value = digits ? Number(digits).toLocaleString('id-ID') : '';
     }
+  });
+  window.addEventListener('online', () => DB.flush());
 
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
-    }
+  document.addEventListener('DOMContentLoaded', async () => {
+    await DB.init();
+    DB.onChange(renderSyncStatus);
+    $('sheetLink').href = window.EPIN_CONFIG.SPREADSHEET_URL;
+    $('analysisMonthPicker').value = currentMonth();
+    navigate(DB.session ? 'dashboard' : 'login');
+    if (DB.session) syncNow(false);
+
+    const native = window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform();
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {});
+    if (native) document.addEventListener('visibilitychange', () => { if (!document.hidden) DB.flush(); });
   });
 })();

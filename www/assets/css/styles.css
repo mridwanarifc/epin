@@ -1,4 +1,8 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+@font-face { font-family: 'Inter'; font-weight: 400; font-display: swap; src: url('../fonts/Inter-Regular.otf') format('opentype'); }
+@font-face { font-family: 'Inter'; font-weight: 500; font-display: swap; src: url('../fonts/Inter-Medium.otf') format('opentype'); }
+@font-face { font-family: 'Inter'; font-weight: 600; font-display: swap; src: url('../fonts/Inter-SemiBold.otf') format('opentype'); }
+@font-face { font-family: 'Inter'; font-weight: 700; font-display: swap; src: url('../fonts/Inter-Bold.otf') format('opentype'); }
+@font-face { font-family: 'Inter'; font-weight: 800; font-display: swap; src: url('../fonts/Inter-ExtraBold.otf') format('opentype'); }
 
 :root {
   --primary: #0F9D76;
@@ -24,7 +28,7 @@
   box-sizing: border-box;
   margin: 0;
   padding: 0;
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, Roboto, 'Segoe UI', sans-serif;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -340,6 +344,9 @@ input:checked + .slider:before { transform: translateX(18px); }
   font-size: 12.5px; font-weight: 600; z-index: 200; display: none; box-shadow: var(--shadow-md);
 }
 .toast.show { display: block; }
+.toast { width: max-content; max-width: 90%; text-align: center; }
+.tx-left > div:last-child { min-width: 0; }
+.tabs-row .tab-btn { min-width: 0; }
 
 .empty-state { text-align: center; padding: 22px 12px; color: var(--text-muted); font-size: 13px; }
 
