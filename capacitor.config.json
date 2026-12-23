@@ -1,0 +1,12 @@
+{
+  "appId": "com.epin.keuangan",
+  "appName": "E-Pin",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}

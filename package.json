@@ -1,0 +1,17 @@
+{
+  "name": "epin-keuangan-android",
+  "version": "1.0.0",
+  "description": "Aplikasi Android E-Pin pencatatan keuangan pribadi dengan database Google Sheets",
+  "scripts": {
+    "build": "echo 'Static web app ready in ./www'",
+    "cap:add": "npx cap add android",
+    "cap:sync": "npx cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.0.0",
+    "@capacitor/core": "^6.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.0.0"
+  }
+}
