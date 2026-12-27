@@ -1,1 +1,9 @@
-{ "appId": "id.epin.app", "appName": "E-Pin", "webDir": "www", "android": { "allowMixedContent": true } }
+{
+  "appId": "id.epin.app",
+  "appName": "E-Pin",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": true,
+    "adjustMarginsForEdgeToEdge": "force"
+  }
+}

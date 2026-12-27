@@ -16,3 +16,12 @@ for d,n in [('mdpi',48),('hdpi',72),('xhdpi',96),('xxhdpi',144),('xxxhdpi',192)]
     for f in ['ic_launcher','ic_launcher_round']:
         subprocess.run(['convert','www/icons/icon-512.png','-resize',f'{n}x{n}',f'android/app/src/main/res/mipmap-{d}/{f}.png'],check=True)
 shutil.rmtree('android/app/src/main/res/mipmap-anydpi-v26',ignore_errors=True)
+
+# Area jam, baterai, dan sinyal: latar putih dengan ikon gelap
+st='android/app/src/main/res/values/styles.xml'
+x=open(st).read()
+x=x.replace('Theme.AppCompat.DayNight.NoActionBar','Theme.AppCompat.Light.NoActionBar')
+tambah=''.join(f'        <item name="{k}">{v}</item>\n' for k,v in [('android:windowBackground','@android:color/white'),('android:statusBarColor','@android:color/white'),('android:windowLightStatusBar','true'),('android:navigationBarColor','@android:color/black')])
+i=x.index('</style>', x.index('name="AppTheme.NoActionBar"'))
+x=x[:i]+tambah+x[i:]
+open(st,'w').write(x)

@@ -101,9 +101,21 @@
     }
   };
 
-  App.addListener('backButton', () => {
-    const buka = [...document.querySelectorAll('.modal-backdrop')].filter(m => { const s = getComputedStyle(m); return s.display !== 'none' && s.visibility !== 'hidden' && s.opacity !== '0'; }).pop();
-    if (buka) window.closeModal(buka.id); else App.minimizeApp();
+  let tekan = 0;
+  App.addListener('backButton', ({ canGoBack }) => {
+    const buka = [...document.querySelectorAll('.modal-backdrop.open')].pop();
+    if (buka) return window.closeModal(buka.id);
+    const layar = (document.querySelector('.screen.active') || {}).id;
+    const utama = ['screen-dashboard', 'screen-login'].includes(layar);
+    if (!utama) return canGoBack ? history.back() : window.navigate('dashboard');
+    // Di layar utama: perlu dua kali tekan untuk keluar
+    if (Date.now() - tekan < 2000) return App.minimizeApp();
+    tekan = Date.now();
+    const t = document.createElement('div');
+    t.textContent = 'Tekan sekali lagi untuk keluar';
+    t.style.cssText = 'position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:99999;background:#222;color:#fff;padding:10px 16px;border-radius:99px;font-size:14px;white-space:nowrap';
+    document.body.append(t);
+    setTimeout(() => t.remove(), 2000);
   });
   App.addListener('resume', jadwalkan);
 
