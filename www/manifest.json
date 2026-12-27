@@ -1,17 +1,30 @@
 {
-  "name": "E-Pin - Pencatatan Keuangan Pribadi",
+  "id": "./",
+  "name": "E-Pin - Keuangan Pribadi",
   "short_name": "E-Pin",
-  "description": "Aplikasi keuangan pribadi untuk mencatat pemasukan, pengeluaran, transfer, anggaran, tabungan, dan ekspor laporan.",
-  "start_url": "./index.html",
+  "lang": "id",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
-  "background_color": "#F3F6F5",
-  "theme_color": "#0F9D76",
-  "orientation": "portrait",
+  "orientation": "any",
+  "background_color": "#F2F4FA",
+  "theme_color": "#1E3FA8",
   "icons": [
     {
-      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%230F9D76'/%3E%3Cpath d='M64 26L28 62l36 36 16-16-20-20 20-20L64 26z' fill='white'/%3E%3Ccircle cx='80' cy='62' r='8' fill='%235AE4BE'/%3E%3C/svg%3E",
+      "src": "icons/icon-192.png",
       "sizes": "192x192",
-      "type": "image/svg+xml"
+      "type": "image/png"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }
