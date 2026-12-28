@@ -1,6 +1,14 @@
 (function () {
   const C = window.Capacitor;
   if (!C || !C.isNativePlatform()) return;
+  // EPIN-V2: penanda versi yang terlihat di halaman login
+  document.addEventListener('DOMContentLoaded', () => {
+    const v = document.createElement('div');
+    v.textContent = 'Versi 2';
+    v.style.cssText = 'text-align:center;margin-top:12px;font-size:12px;opacity:.6';
+    const l = document.getElementById('screen-login');
+    if (l) l.append(v);
+  });
   const { LocalNotifications: LN, Filesystem, Share, App, CapacitorHttp, SpeechRecognition: SR, TextToSpeech: TTS } = C.Plugins;
   const cfg = window.EPIN_CONFIG || {}, KEY = 'epin_native_notif', CH = 'epin';
   const $ = i => document.getElementById(i);

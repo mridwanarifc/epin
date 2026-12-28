@@ -25,3 +25,7 @@ tambah=''.join(f'        <item name="{k}">{v}</item>\n' for k,v in [('android:wi
 i=x.index('</style>', x.index('name="AppTheme.NoActionBar"'))
 x=x[:i]+tambah+x[i:]
 open(st,'w').write(x)
+
+g='android/app/build.gradle'
+x=open(g).read().replace('versionCode 1','versionCode 2').replace('versionName "1.0"','versionName "2.0"')
+open(g,'w').write(x)
