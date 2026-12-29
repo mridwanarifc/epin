@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Epin</title>
+<script>if(location.protocol.startsWith('http')&&!/(\/|\.html)$/.test(location.pathname))location.replace(location.pathname+'/'+location.search)</script>
+<style>
+:root{--bg1:#fdfbf9;--bg2:#ebe5e0;--card:#fff;--soft:#f3f0ed;--fg:#1f2430;--mut:#80848f;--tombol:#c8102e;--tinta:#fff;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg1:#2a2f38;--bg2:#14171c;--card:#1d2128;--soft:#282d36;--fg:#eef1f4;--mut:#98a0ac;color-scheme:dark}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden}
+body{background:radial-gradient(circle at 50% 30%,var(--bg1),var(--bg2));color:var(--fg);font:13px system-ui,sans-serif;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+main{display:flex;flex-direction:column;height:100vh;height:100dvh;max-width:520px;margin:auto}
+header{display:flex;justify-content:space-between;align-items:center;padding:calc(10px + env(safe-area-inset-top)) 16px 4px}
+h1{margin:0;font-size:24px;font-weight:800;letter-spacing:-.5px}
+button{border:0;background:none;color:inherit;font:600 13px system-ui,sans-serif;padding:0;cursor:pointer}
+svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.seg{display:flex;background:var(--soft);border-radius:999px;padding:3px}
+.seg button{display:flex;align-items:center;gap:6px;min-height:30px;padding:0 14px;border-radius:999px;color:var(--mut)}
+.seg button[aria-pressed=true]{background:var(--card);color:var(--fg);box-shadow:0 1px 4px #0002}
+.stage{position:relative;flex:1;min-height:0}
+#v{position:absolute;inset:0;touch-action:none}
+.tools{position:absolute;right:10px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:8px}
+.tools button{width:40px;height:40px;border-radius:14px;background:var(--card);box-shadow:0 2px 8px #0002;display:grid;place-items:center;font-size:11px}
+.tools button[aria-pressed=true]{background:var(--fg);color:var(--card)}
+#info{position:absolute;left:16px;right:16px;top:6px;margin:0;padding:10px;border-radius:12px;background:var(--fg);color:var(--card);text-align:center;font-weight:600;user-select:text;-webkit-user-select:text}
+.parts{position:absolute;left:0;right:0;bottom:6px;display:none;flex-wrap:wrap;justify-content:center;gap:6px;padding:0 10px}
+.komponen .parts{display:flex}
+.parts button{display:flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:999px;background:var(--card);box-shadow:0 1px 5px #0002;font-size:12px}
+.parts i{width:9px;height:9px;border-radius:50%}
+.parts button[aria-pressed=false]{opacity:.45;text-decoration:line-through}
+.panel{background:var(--card);border-radius:24px 24px 0 0;box-shadow:0 -4px 20px #0001;padding:14px 16px calc(12px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px}
+.keys{display:flex;gap:10px}
+.keys button{display:flex;align-items:center;justify-content:center;gap:8px;height:52px;border-radius:16px;background:var(--tombol);color:var(--tinta);font-size:15px;touch-action:none;box-shadow:inset 0 0 0 1px #8885,0 4px 0 #0003;transition:transform .08s}
+.keys button.on{transform:translateY(3px);box-shadow:inset 0 0 0 1px #8885,0 1px 0 #0003}
+#boot{flex:1}
+#power{width:64px}
+.line{display:flex;justify-content:space-between;align-items:center}
+.label{color:var(--mut);font-weight:700;font-size:11px;letter-spacing:1px;text-transform:uppercase}
+.seg i{width:10px;height:10px;border-radius:50%;box-shadow:0 0 0 1px #8886}
+.swatch{display:flex;justify-content:space-between;align-items:center;flex-wrap:nowrap;padding:0 2px}
+.swatch button,.swatch label{flex:none;width:clamp(22px,7.2vw,30px);aspect-ratio:1;border-radius:50%;box-shadow:inset 0 0 0 1px #0002}
+.swatch button[aria-pressed=true]{outline:2px solid var(--fg);outline-offset:2px}
+.swatch label{background:conic-gradient(red,#ff0,#0f0,#0ff,#00f,#f0f,red);overflow:hidden}
+.swatch input{opacity:0;width:100%;height:100%}
+.tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.tiles button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 0;border-radius:14px;background:var(--soft);color:var(--mut);font-size:11px}
+.tiles button[aria-pressed=true]{background:var(--fg);color:var(--card)}
+.split{display:flex;align-items:center;gap:12px}
+.split input{flex:1;accent-color:var(--fg);margin:0}
+.statis .only3d{display:none}
+#lcd{display:none}
+.judul{display:flex;align-items:center;gap:6px}
+#tutup{display:grid;place-items:center;width:36px;height:36px;margin-left:-8px}
+@media(orientation:landscape) and (max-height:620px){
+main{max-width:none;display:grid;grid-template-columns:1fr minmax(300px,380px);grid-template-rows:auto minmax(0,1fr)}
+header{grid-column:1/-1}
+.panel{border-radius:24px 0 0 0;overflow:auto;gap:8px}
+.swatch button,.swatch label{width:28px}
+}
+</style>
+</head>
+<body>
+<main>
+<header><div class="judul"><button id="tutup" aria-label="Kembali" onclick="window.AndroidBridge?AndroidBridge.close():history.back()"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h1>epin</h1></div>
+<div class="seg"><button data-m="3d">3D</button><button data-m="depan">Depan</button></div></header>
+<div class="stage">
+<div id="v" aria-label="Model 3D Epin"></div>
+<p id="info" hidden></p>
+<div class="tools only3d">
+<button data-c="0,0,1" aria-label="Lihat depan" title="Depan"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/><circle cx="12" cy="12" r="3"/></svg></button>
+<button data-c="0,0,-1" aria-label="Lihat belakang" title="Belakang"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 9v6M12 9v6M15 9v6"/></svg></button>
+<button data-c="1,0,0" aria-label="Lihat samping" title="Samping"><svg viewBox="0 0 24 24"><rect x="9" y="4" width="6" height="16" rx="2"/></svg></button>
+<button id="see" aria-pressed="false" aria-label="Tembus pandang" title="Tembus pandang"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+</div>
+<div class="parts">
+<button data-g="lcd" aria-pressed="true"><i style="background:#1d4ed8"></i>Layar</button>
+<button data-g="pcb" aria-pressed="true"><i style="background:#b58a3c"></i>Papan</button>
+<button data-g="bat" aria-pressed="true"><i style="background:#9ca3af"></i>Baterai</button>
+<button data-g="spk" aria-pressed="true"><i style="background:#374151"></i>Speaker</button>
+<button data-g="mic" aria-pressed="true"><i style="background:#7e22ce"></i>Mikrofon</button>
+<button data-g="chg" aria-pressed="true"><i style="background:#1e40af"></i>Charger</button>
+<button data-g="sw" aria-pressed="true"><i style="background:#222"></i>Switch</button>
+</div>
+</div>
+<canvas id="lcd" width="480" height="480"></canvas>
+<section class="panel">
+<div class="keys">
+<button id="boot"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Bicara</button>
+<button id="power" aria-label="On/Off" title="On/Off"><svg viewBox="0 0 24 24"><path d="M12 3v9M6.3 7a8 8 0 1 0 11.4 0"/></svg></button>
+</div>
+<div class="line"><span class="label">Warna</span><div class="seg"><button data-t="casing"><i></i>Casing</button><button data-t="tombol"><i></i>Tombol</button></div></div>
+<div class="swatch">
+<button data-w="#c8102e" aria-label="Merah"></button><button data-w="#f97316" aria-label="Jingga"></button><button data-w="#f59e0b" aria-label="Kuning"></button><button data-w="#15803d" aria-label="Hijau"></button><button data-w="#1d4ed8" aria-label="Biru"></button><button data-w="#7c3aed" aria-label="Ungu"></button><button data-w="#ec4899" aria-label="Merah muda"></button><button data-w="#2b2f36" aria-label="Hitam"></button><button data-w="#e5e7eb" aria-label="Putih"></button><label title="Warna lain"><input type="color" id="warna" aria-label="Warna lain"></label>
+</div>
+<div class="tiles only3d">
+<button data-p="all" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M12 3 3 8l9 5 9-5-9-5ZM3 13l9 5 9-5M3 17l9 5 9-5"/></svg>Semua</button>
+<button data-p="body" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M5 4l4 3h6l4-3 1 7v4c0 3-2 5-5 5H9c-3 0-5-2-5-5v-4Z"/><circle cx="12" cy="13" r="3.5"/></svg>Body</button>
+<button data-p="cover" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M5 4l4 3h6l4-3 1 7v4c0 3-2 5-5 5H9c-3 0-5-2-5-5v-4Z"/><path d="M9 11v4M12 10v6M15 11v4"/></svg>Tutup</button>
+<button data-p="caps" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 18h6v-7a3 3 0 0 0-6 0ZM14 18h6v-7a3 3 0 0 0-6 0ZM2 18h20"/></svg>Tombol</button>
+<button data-p="parts" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></svg>Komponen</button>
+</div>
+<div class="split only3d"><label class="label" for="x">Pisahkan</label><input id="x" type="range" min="0" max="1" step="0.01" value="0"></div>
+</section>
+</main>
+<script src="three.min.js"></script>
+<script src="OrbitControls.js"></script>
+<script src="core.js"></script>
+<script src="stations.js"></script>
+<script src="tools.js"></script>
+<script src="casing.js"></script>
+<script src="native.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
