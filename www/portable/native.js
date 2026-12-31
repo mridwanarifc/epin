@@ -34,7 +34,17 @@ window.Audio = class {
   load() {}
 };
 
+const hpCalls = new Map();
+window.epinHp = (aksi, args) => new Promise(ok => {
+  const id = ++seq; hpCalls.set(id, ok);
+  AndroidBridge.hp(id, aksi, JSON.stringify(args));
+});
+
 window.__native = {
+  hp(id, data) {
+    const ok = hpCalls.get(id); if (!ok) return; hpCalls.delete(id);
+    ok(new TextDecoder().decode(unb64(data)));
+  },
   done(id, status, body) {
     const p = pending.get(id); if (!p) return; pending.delete(id);
     if (!status) return p.fail(new Error('tidak ada jaringan'));

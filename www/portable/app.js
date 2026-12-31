@@ -132,7 +132,7 @@ function onMessage(m) {
         listeningMode === 'manual' ? setState('idle') : listen(listeningMode);
       }, wait + 120);
     }
-  } else if (m.type === 'stt') { thinking = true; chat = m.text || ''; log('Anda', chat); }
+  } else if (m.type === 'stt') { window.AndroidBridge?.userSpoke(); thinking = true; chat = m.text || ''; log('Anda', chat); }
   else if (m.type === 'llm' && m.emotion) { emotion = faceFromEmotion(m.emotion); emotionAt = performance.now(); }
   else if (m.type === 'mcp') onMcp(m.payload);
   else if (m.type === 'alert') alertText(m.status, m.message);
@@ -174,7 +174,7 @@ async function callTool(name, a) {
     case 'self.epin.hubungkan': {
       const res = await epinPost({action: 'ptPair', code: String(a.kode || '')});
       let d; try { d = JSON.parse(res).device; } catch {}
-      if (typeof d === 'string') { store.set('device', d); return 'Berhasil terhubung ke E-Pin'; }
+      if (typeof d === 'string') { store.set('device', d); window.AndroidBridge?.setDevice(d); return 'Berhasil terhubung ke E-Pin'; }
       return 'Gagal: kode salah, kedaluwarsa, atau server tidak terjangkau';
     }
     case 'self.epin.keuangan': return device ? (await epinPost({action: 'ptData', device})) || NOREACH : window.PAIR_MSG;
@@ -197,6 +197,12 @@ async function callTool(name, a) {
     }
     case 'self.radio.daftar': return STATIONS.map(s => s.name).join(', ');
     case 'self.radio.stop': radioStop(); return 'Radio dihentikan.';
+    case 'self.hp.notifikasi': case 'self.hp.pesan': case 'self.hp.kontrol': case 'self.hp.layar': {
+      if (!window.epinHp) break;
+      const {aksi, ...rest} = a, args = {};
+      for (const [k, v] of Object.entries(rest)) if (v !== '') args[k] = String(v);
+      return window.epinHp(String(aksi || ''), args);
+    }
   }
   throw new Error('Unknown tool: ' + name);
 }
@@ -233,6 +239,9 @@ function wakeWord() {
   } else if (state === 'speaking') abort();
   else if (state === 'listening') closeChannel();
 }
+
+// tombol Bicara di notifikasi
+window.epinBicara = () => { if (powered) toggleChat(); };
 
 // ---------- radio ----------
 let radio = {wanted: false, station: store.get('stasiun', 0), status: '', started: 0, running: false};
@@ -449,6 +458,12 @@ function screenStep() {
 // ---------- menyalakan: OTA dan aktivasi ----------
 async function boot() {
   screenStep();
+  if (window.AndroidBridge) {
+    if (store.get('device', '')) window.AndroidBridge.setDevice(store.get('device', ''));
+    const b = document.createElement('button');
+    b.textContent = 'Izin HP'; b.onclick = () => window.AndroidBridge.openSettings();
+    document.querySelector('header h1').after(b);
+  }
   const headers = {'Content-Type': 'application/json', 'Device-Id': mac, 'Client-Id': uuid};
   for (;;) {
     let ota;
@@ -473,6 +488,7 @@ async function boot() {
     if (state !== 'activating') break;
   }
   systemText = false; state = ''; setState('idle'); info('');
+  window.AndroidBridge?.ready();
 }
 boot();
 })();

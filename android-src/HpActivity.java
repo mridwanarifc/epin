@@ -3,39 +3,41 @@ package id.cahyono.epindigital;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.StatusBarManager;
+import android.content.ComponentName;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.drawable.Icon;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
-import android.text.InputType;
 import android.widget.Button;
 import android.widget.CheckBox;
-import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 
-import org.json.JSONObject;
 
 import java.util.HashSet;
 import java.util.Set;
 
-/** Layar pengaturan "Epin HP": sambungkan akun, beri izin, pilih aplikasi. */
+/** Layar pengaturan "Epin": sambungkan akun, beri izin, pilih aplikasi. */
 public class HpActivity extends Activity {
     private final Handler utama = new Handler(Looper.getMainLooper());
     private LinearLayout isi;
     private TextView status;
+    private Switch aktif;
     private final Runnable segarkan = new Runnable() {
         @Override
         public void run() {
-            boolean tersambung = !HpService.prefs(HpActivity.this).getString("device", "").isEmpty();
-            status.setText("Akun: " + (tersambung ? "tersambung" : "belum") + "\nLayanan: " + HpService.keadaan
-                    + "\nAkses notifikasi: " + (HpNotif.aktif != null ? "aktif" : "belum")
-                    + "\nAksesibilitas: " + (HpAkses.aktif != null ? "aktif" : "belum"));
+            status.setText("Akses notifikasi: " + (HpNotif.aktif != null ? "aktif" : "belum")
+                    + "\nAksesibilitas: " + (HpAkses.aktif != null ? "aktif" : "belum")
+                    + "\nPerintah dari Epin fisik: " + (HpService.prefs(HpActivity.this).getString("device", "").isEmpty() ? "akun E-Pin belum terhubung" : HpService.keadaan));
+            aktif.setChecked(HpService.jalan(HpActivity.this));
             utama.postDelayed(this, 2000);
         }
     };
@@ -66,7 +68,7 @@ public class HpActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        setTitle("Epin HP");
+        setTitle("Izin Epin");
         ScrollView scroll = new ScrollView(this);
         scroll.setFitsSystemWindows(true);
         isi = new LinearLayout(this);
@@ -75,20 +77,12 @@ public class HpActivity extends Activity {
         scroll.addView(isi);
         setContentView(scroll);
 
-        teks("Epin HP", 24);
+        teks("Izin kendali HP", 24);
         if (Build.VERSION.SDK_INT < 26) teks("Fitur ini perlu Android 8 ke atas.", 16);
         status = new TextView(this);
         isi.addView(status);
 
-        teks("1. Sambungkan akun", 18);
-        teks("Di aplikasi E-Pin: Pengaturan > Hubungkan ke EPin Portable > buat kode.", 14);
-        EditText kode = new EditText(this);
-        kode.setHint("Kode 6 digit");
-        kode.setInputType(InputType.TYPE_CLASS_NUMBER);
-        isi.addView(kode);
-        tombol("Sambungkan", () -> sambungkan(kode.getText().toString().trim()));
-
-        teks("2. Beri izin", 18);
+        teks("1. Beri izin", 18);
         String app = "package:" + getPackageName();
         tombol("Akses notifikasi", () -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
         tombol("Aksesibilitas (kirim WA otomatis dan tekan tombol)", () -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
@@ -98,20 +92,32 @@ public class HpActivity extends Activity {
         tombol("Jangan Ganggu (untuk mode senyap)", () -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)));
         tombol("Abaikan penghemat baterai", () -> startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse(app))));
 
-        teks("3. Nyalakan", 18);
-        Switch aktif = new Switch(this);
-        aktif.setText("Izinkan Epin mengendalikan HP ini");
-        aktif.setChecked(HpService.prefs(this).getBoolean("aktif", false));
+        teks("2. Berjalan di latar", 18);
+        aktif = new Switch(this);
+        aktif.setText("Epin berjalan di latar belakang");
+        aktif.setChecked(HpService.jalan(this));
         aktif.setOnCheckedChangeListener((v, on) -> {
-            HpService.prefs(this).edit().putBoolean("aktif", on).apply();
+            // Abaikan perubahan yang hanya menyamakan tampilan dengan keadaan sekarang
+            if (on == HpService.jalan(this)) return;
             if (on) {
-                HpService.mulai(this);
-            } else {
-                stopService(new Intent(this, HpService.class));
-                HpService.keadaan = "Dimatikan";
+                HpService.prefs(this).edit().putBoolean("aktif", true).putBoolean("jeda", false).apply();
+                HpService.mulaiDariLayar(this);
+                HpTile.segarkan(this);
             }
+            else HpService.matikan(this);
         });
         isi.addView(aktif);
+        if (Build.VERSION.SDK_INT >= 33) {
+            tombol("Pasang tombol Start/Stop di panel notifikasi", () -> getSystemService(StatusBarManager.class).requestAddTileService(
+                    new ComponentName(this, HpTile.class), "Epin", Icon.createWithResource(this, R.drawable.hp_ikon),
+                    getMainExecutor(), hasil -> { }));
+            // Tanpa izin ini notifikasi "Epin HP berjalan" tidak terlihat
+            if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 3);
+            }
+        } else if (Build.VERSION.SDK_INT >= 24) {
+            teks("Tombol Start/Stop: tarik panel notifikasi, ketuk ikon edit, lalu seret \"Epin\".", 14);
+        }
 
         teks("Aplikasi yang boleh dibacakan", 18);
         teks("Bank, dompet digital, autentikator, dan pesan berisi OTP selalu diblokir. Daftar terisi setelah notifikasi masuk.", 14);
@@ -134,36 +140,10 @@ public class HpActivity extends Activity {
         requestPermissions(izin, 2);
     }
 
-    private void sambungkan(String kode) {
-        if (kode.length() != 6) {
-            status.setText("Kode harus 6 digit");
-            return;
-        }
-        status.setText("Menyambungkan…");
-        new Thread(() -> {
-            String pesan;
-            try {
-                JSONObject r = HpService.kirim(new JSONObject().put("action", "ptPair").put("code", kode));
-                String device = r.optString("device");
-                if (device.isEmpty()) {
-                    pesan = r.optString("message", "Gagal menyambungkan");
-                } else {
-                    HpService.prefs(this).edit().putString("device", device).apply();
-                    HpService.mulai(this);
-                    pesan = "Tersambung";
-                }
-            } catch (Exception e) {
-                pesan = "Server tidak terjangkau";
-            }
-            String akhir = pesan;
-            utama.post(() -> status.setText(akhir));
-        }).start();
-    }
-
     @Override
     protected void onResume() {
         super.onResume();
-        HpService.mulai(this);
+        HpService.mulaiDariLayar(this);
         utama.postDelayed(segarkan, 300);
     }
 

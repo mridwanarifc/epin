@@ -6,7 +6,7 @@ perm=''.join(f'    <uses-permission android:name="android.permission.{p}" />\n' 
 perm+='    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />\n'
 # Epin HP: kendali dari perangkat portable
 perm+=''.join(f'    <uses-permission android:name="android.permission.{p}" />\n' for p in
- ['FOREGROUND_SERVICE','FOREGROUND_SERVICE_SPECIAL_USE','WAKE_LOCK','REQUEST_IGNORE_BATTERY_OPTIMIZATIONS','SYSTEM_ALERT_WINDOW',
+ ['FOREGROUND_SERVICE','FOREGROUND_SERVICE_SPECIAL_USE','FOREGROUND_SERVICE_MICROPHONE','WAKE_LOCK','REQUEST_IGNORE_BATTERY_OPTIMIZATIONS','SYSTEM_ALERT_WINDOW',
   'ACCESS_NOTIFICATION_POLICY','READ_CONTACTS','SEND_SMS','CALL_PHONE','ANSWER_PHONE_CALLS','CAMERA'])
 perm+='    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />\n'
 perm+='    <uses-feature android:name="android.hardware.telephony" android:required="false" />\n'
@@ -24,22 +24,24 @@ s=s.replace('</manifest>',perm+q+'</manifest>')
 s=s.replace('<application','<application\n        android:usesCleartextTraffic="true"',1)
 # EPin Portable: layar tersendiri
 a='''    <activity android:name=".PortableActivity" android:exported="false"
+            android:launchMode="singleTask" android:taskAffinity="id.cahyono.epindigital.portable"
+            android:enableOnBackInvokedCallback="false"
             android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|keyboardHidden" />
 '''
-a+='''    <activity android:name=".HpActivity" android:exported="true" android:label="Epin HP"
-            android:taskAffinity="id.cahyono.epindigital.hp"
-            android:theme="@android:style/Theme.DeviceDefault.Light">
-        <intent-filter>
-            <action android:name="android.intent.action.MAIN" />
-            <category android:name="android.intent.category.LAUNCHER" />
-        </intent-filter>
-    </activity>
-    <service android:name=".HpService" android:exported="false" android:foregroundServiceType="specialUse">
+a+='''    <activity android:name=".HpActivity" android:exported="false" android:label="Izin Epin"
+            android:theme="@android:style/Theme.DeviceDefault.Light" />
+    <service android:name=".HpService" android:exported="false" android:foregroundServiceType="specialUse|microphone">
         <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Menjalankan perintah dari perangkat Epin milik pengguna" />
+                android:value="Asisten suara pengguna dan perintah dari perangkat Epin miliknya" />
     </service>
-    <service android:name=".HpNotif" android:exported="true" android:label="Epin HP"
+    <service android:name=".HpTile" android:exported="true" android:label="Epin" android:icon="@drawable/hp_ikon"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+        <intent-filter>
+            <action android:name="android.service.quicksettings.action.QS_TILE" />
+        </intent-filter>
+    </service>
+    <service android:name=".HpNotif" android:exported="true" android:label="Epin"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
         <intent-filter>
             <action android:name="android.service.notification.NotificationListenerService" />
@@ -48,7 +50,7 @@ a+='''    <activity android:name=".HpActivity" android:exported="true" android:l
     <activity android:name=".HpFoto" android:exported="false" android:excludeFromRecents="true"
             android:taskAffinity="id.cahyono.epindigital.foto" android:screenOrientation="portrait"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
-    <service android:name=".HpAkses" android:exported="true" android:label="Epin HP"
+    <service android:name=".HpAkses" android:exported="true" android:label="Epin"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
         <intent-filter>
             <action android:name="android.accessibilityservice.AccessibilityService" />
@@ -67,7 +69,7 @@ open(m,'w').write(s)
 tujuan='android/app/src/main/java/id/cahyono/epindigital/'
 for f in ['MainActivity.java','PortableActivity.java','PortablePlugin.java',
           'HpActivity.java','HpService.java','HpNotif.java','HpKontrol.java','HpFilter.java','HpBoot.java',
-          'HpAkses.java','HpFoto.java']:
+          'HpAkses.java','HpFoto.java','HpTile.java','HpPerintah.java']:
     shutil.copy('android-src/'+f,tujuan+f)
 for d,n in [('mdpi',48),('hdpi',72),('xhdpi',96),('xxhdpi',144),('xxxhdpi',192)]:
     for f in ['ic_launcher','ic_launcher_round']:
@@ -91,6 +93,14 @@ open(res+'values/hp_strings.xml','w').write('''<?xml version="1.0" encoding="utf
 </resources>
 ''')
 
+os.makedirs(res+'drawable',exist_ok=True)
+open(res+'drawable/hp_ikon.xml','w').write('''<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M5,3h14v3H8.5v4.5H17v3H8.5V18H19v3H5z" />
+</vector>
+''')
+
 # Area jam, baterai, dan sinyal: latar putih dengan ikon gelap
 st='android/app/src/main/res/values/styles.xml'
 x=open(st).read()
@@ -101,7 +111,7 @@ x=x[:i]+tambah+x[i:]
 open(st,'w').write(x)
 
 g='android/app/build.gradle'
-x=open(g).read().replace('versionCode 1','versionCode 4').replace('versionName "1.0"','versionName "4.0"')
+x=open(g).read().replace('versionCode 1','versionCode 5').replace('versionName "1.0"','versionName "5.0"')
 x+='''
 dependencies {
     implementation platform('org.jetbrains.kotlin:kotlin-bom:1.9.25')
