@@ -29,13 +29,14 @@ a='''    <activity android:name=".PortableActivity" android:exported="false"
             android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|keyboardHidden" />
 '''
-a+='''    <activity android:name=".HpActivity" android:exported="false" android:label="Izin Epin"
-            android:theme="@android:style/Theme.DeviceDefault.Light" />
-    <service android:name=".HpService" android:exported="false" android:foregroundServiceType="specialUse|microphone">
+a+='''    <service android:name=".HpService" android:exported="false" android:foregroundServiceType="specialUse">
         <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Asisten suara pengguna dan perintah dari perangkat Epin miliknya" />
+                android:value="Menjalankan perintah dari perangkat Epin milik pengguna" />
     </service>
-    <service android:name=".HpTile" android:exported="true" android:label="Epin" android:icon="@drawable/hp_ikon"
+    <service android:name=".SuaraService" android:exported="false" android:foregroundServiceType="specialUse|microphone">
+        <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Asisten suara milik pengguna" />
+    </service>
+    <service android:name=".HpTile" android:exported="true" android:label="Kendali HP" android:icon="@drawable/hp_ikon"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
         <intent-filter>
             <action android:name="android.service.quicksettings.action.QS_TILE" />
@@ -67,9 +68,9 @@ a+='''    <activity android:name=".HpActivity" android:exported="false" android:
 s=s.replace('</application>',a+'    </application>')
 open(m,'w').write(s)
 tujuan='android/app/src/main/java/id/cahyono/epindigital/'
-for f in ['MainActivity.java','PortableActivity.java','PortablePlugin.java',
-          'HpActivity.java','HpService.java','HpNotif.java','HpKontrol.java','HpFilter.java','HpBoot.java',
-          'HpAkses.java','HpFoto.java','HpTile.java','HpPerintah.java']:
+for f in ['MainActivity.java','PortableActivity.java','PortablePlugin.java','SuaraService.java','HpBangun.java','HpPanggil.java',
+          'HpPlugin.java','HpService.java','HpTile.java','HpBoot.java','HpNotif.java','HpKontrol.java','HpFilter.java',
+          'HpAkses.java','HpFoto.java']:
     shutil.copy('android-src/'+f,tujuan+f)
 for d,n in [('mdpi',48),('hdpi',72),('xhdpi',96),('xxhdpi',144),('xxxhdpi',192)]:
     for f in ['ic_launcher','ic_launcher_round']:
@@ -110,9 +111,29 @@ i=x.index('</style>', x.index('name="AppTheme.NoActionBar"'))
 x=x[:i]+tambah+x[i:]
 open(st,'w').write(x)
 
+# APK standar: tanpa akses notifikasi dan Aksesibilitas, agar tidak diblokir Play Protect saat dipasang dari berkas
+os.makedirs('android/app/src/standar',exist_ok=True)
+open('android/app/src/standar/AndroidManifest.xml','w').write('''<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <application>
+        <service android:name=".HpNotif" tools:node="remove" />
+        <service android:name=".HpAkses" tools:node="remove" />
+    </application>
+</manifest>
+''')
+
 g='android/app/build.gradle'
-x=open(g).read().replace('versionCode 1','versionCode 5').replace('versionName "1.0"','versionName "5.0"')
+x=open(g).read().replace('versionCode 1','versionCode 6').replace('versionName "1.0"','versionName "6.0"')
 x+='''
+android {
+    buildTypes {
+        standar {
+            initWith debug
+            matchingFallbacks = ['debug']
+        }
+    }
+}
+
 dependencies {
     implementation platform('org.jetbrains.kotlin:kotlin-bom:1.9.25')
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'

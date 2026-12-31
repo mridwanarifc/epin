@@ -35,9 +35,12 @@ function setState(s) {
 function alertText(title, msg) { status = title; chat = msg; systemText = true; log(title, msg); }
 
 // ---------- audio ----------
-let actx, gain, micStream, micNode, encoder, decoder, playAt = 0, micTs = 0, decTs = 0, serverRate = 24000;
+let actx, gain, analyser, contoh, micStream, micNode, encoder, decoder, playAt = 0, micTs = 0, decTs = 0, serverRate = 24000;
 function audioCtx() {
-  if (!actx) { actx = new AudioContext(); gain = actx.createGain(); gain.connect(actx.destination); }
+  if (!actx) {
+    actx = new AudioContext(); gain = actx.createGain(); gain.connect(actx.destination);
+    analyser = actx.createAnalyser(); analyser.fftSize = 512; gain.connect(analyser); contoh = new Uint8Array(512);
+  }
   gain.gain.value = volume / 100;
   actx.resume();
   return actx;
@@ -132,8 +135,8 @@ function onMessage(m) {
         listeningMode === 'manual' ? setState('idle') : listen(listeningMode);
       }, wait + 120);
     }
-  } else if (m.type === 'stt') { window.AndroidBridge?.userSpoke(); thinking = true; chat = m.text || ''; log('Anda', chat); }
-  else if (m.type === 'llm' && m.emotion) { emotion = faceFromEmotion(m.emotion); emotionAt = performance.now(); }
+  } else if (m.type === 'stt') { thinking = true; chat = m.text || ''; log('Anda', chat); }
+  else if (m.type === 'llm' && m.emotion) { window.Avatar?.emosi(m.emotion); emotion = faceFromEmotion(m.emotion); emotionAt = performance.now(); }
   else if (m.type === 'mcp') onMcp(m.payload);
   else if (m.type === 'alert') alertText(m.status, m.message);
 }
@@ -174,7 +177,7 @@ async function callTool(name, a) {
     case 'self.epin.hubungkan': {
       const res = await epinPost({action: 'ptPair', code: String(a.kode || '')});
       let d; try { d = JSON.parse(res).device; } catch {}
-      if (typeof d === 'string') { store.set('device', d); window.AndroidBridge?.setDevice(d); return 'Berhasil terhubung ke E-Pin'; }
+      if (typeof d === 'string') { store.set('device', d); return 'Berhasil terhubung ke E-Pin'; }
       return 'Gagal: kode salah, kedaluwarsa, atau server tidak terjangkau';
     }
     case 'self.epin.keuangan': return device ? (await epinPost({action: 'ptData', device})) || NOREACH : window.PAIR_MSG;
@@ -198,10 +201,11 @@ async function callTool(name, a) {
     case 'self.radio.daftar': return STATIONS.map(s => s.name).join(', ');
     case 'self.radio.stop': radioStop(); return 'Radio dihentikan.';
     case 'self.hp.notifikasi': case 'self.hp.pesan': case 'self.hp.kontrol': case 'self.hp.layar': {
-      if (!window.epinHp) break;
-      const {aksi, ...rest} = a, args = {};
-      for (const [k, v] of Object.entries(rest)) if (v !== '') args[k] = String(v);
-      return window.epinHp(String(aksi || ''), args);
+      if (!device) return window.PAIR_MSG;
+      const body = {action: 'ptHp', device};
+      for (const [k, v] of Object.entries(a)) if (v !== '') body[k] = String(v);
+      return (await epinPost(body)) ||
+        '{"status":"error","message":"Tidak ada jawaban. Perintah mungkin sudah dijalankan, periksa dulu sebelum mengulang."}';
     }
   }
   throw new Error('Unknown tool: ' + name);
@@ -455,14 +459,47 @@ function screenStep() {
   setTimeout(screenStep, period);
 }
 
+// ---------- sambungan ke tampilan (ui.js) ----------
+window.EpinApp = {
+  get terhubung() { return Boolean(store.get('device', '')); },
+  async hubungkan(kode) { return callTool('self.epin.hubungkan', {kode}); },
+  putus() { store.set('device', ''); },
+  get state() { return state; }, get status() { return status; }, get chat() { return chat; }, get thinking() { return thinking; },
+  get powered() { return powered; }, get lamp() { return lamp; }, get game() { return game.active || game.playing; }, get radio() { return radio.wanted; },
+  get system() { return state === 'activating' || systemText || noticeUntil > performance.now(); },
+  get volume() { return volume; },
+  set volume(v) { volume = v; store.set('volume', v); if (gain) gain.gain.value = v / 100; },
+  // keras suara yang sedang diputar, 0..1, untuk gerak bibir
+  level() {
+    if (!analyser || state !== 'speaking') return 0;
+    analyser.getByteTimeDomainData(contoh);
+    let n = 0; for (const c of contoh) n += (c - 128) ** 2;
+    return Math.sqrt(n / contoh.length) / 128;
+  },
+  lepasMik() {
+    if (!micStream) return;
+    const s = ws; ws = null; s?.close();
+    micStream.getTracks().forEach(t => t.stop()); micNode?.context.close(); encoder?.close(); micStream = micNode = encoder = null;
+  },
+  // dipanggil namanya: bunyi "ting", lalu percakapan dimulai seperti menekan tombol
+  bangun(sapaan) {
+    if (!powered || state !== 'idle' || game.active) return;
+    const ctx = audioCtx(), o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.value = 988; o.connect(g); g.connect(ctx.destination);
+    g.gain.setValueAtTime(0.18 * volume / 100 + 0.001, ctx.currentTime); g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
+    o.start(); o.stop(ctx.currentTime + 0.36);
+    const detect = sapaan ? () => send({type: 'listen', state: 'detect', text: sapaan}) : undefined;
+    connectThen('auto', detect);
+  },
+};
+
 // ---------- menyalakan: OTA dan aktivasi ----------
 async function boot() {
   screenStep();
   if (window.AndroidBridge) {
-    if (store.get('device', '')) window.AndroidBridge.setDevice(store.get('device', ''));
-    const b = document.createElement('button');
-    b.textContent = 'Izin HP'; b.onclick = () => window.AndroidBridge.openSettings();
-    document.querySelector('header h1').after(b);
+    // di dalam aplikasi E-Pin, sambungannya sudah disediakan oleh menu Kendali HP
+    const bawaan = window.AndroidBridge.getDevice?.();
+    if (bawaan) store.set('device', bawaan);
   }
   const headers = {'Content-Type': 'application/json', 'Device-Id': mac, 'Client-Id': uuid};
   for (;;) {

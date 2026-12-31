@@ -52,13 +52,13 @@ final class HpKontrol {
 
     private void perluIzin(String izin, String nama) {
         if (c.checkSelfPermission(izin) != PackageManager.PERMISSION_GRANTED) {
-            throw gagal("Izin " + nama + " belum diberikan. Buka menu Izin HP di aplikasi Epin.");
+            throw gagal("Izin " + nama + " belum diberikan. Buka Pengaturan E-Pin > Kendali HP.");
         }
     }
 
     private static HpNotif notif() {
         HpNotif n = HpNotif.aktif;
-        if (n == null) throw gagal("Akses notifikasi belum aktif. Buka menu Izin HP di aplikasi Epin.");
+        if (n == null) throw gagal("Akses notifikasi belum aktif. Buka Pengaturan E-Pin > Kendali HP.");
         return n;
     }
 
@@ -100,7 +100,7 @@ final class HpKontrol {
 
     private static HpAkses akses() {
         HpAkses s = HpAkses.aktif;
-        if (s == null) throw gagal("Aksesibilitas belum aktif. Buka menu Izin HP di aplikasi Epin.");
+        if (s == null) throw gagal("Aksesibilitas belum aktif. Buka Pengaturan E-Pin > Kendali HP.");
         return s;
     }
 
@@ -167,7 +167,7 @@ final class HpKontrol {
         if (paket == null) throw gagal("WhatsApp tidak terpasang");
         i.setPackage(paket);
         HpAkses s = HpAkses.aktif;
-        if (s == null) return tampilkan(i, "BELUM terkirim: chat WA dibuka, tekan kirim di HP, atau aktifkan Aksesibilitas di menu Izin HP");
+        if (s == null) return tampilkan(i, "BELUM terkirim: chat WA dibuka, tekan kirim di HP, atau aktifkan Aksesibilitas di Pengaturan E-Pin > Kendali HP");
         s.pastikanTerbuka();
         tampilkan(i, "WhatsApp");
         if (!s.kirimWa(paket, pesan)) throw gagal("Tidak terkirim otomatis. Periksa chat WA di HP.");
@@ -232,7 +232,7 @@ final class HpKontrol {
                 : nilai.equals("senyap") ? AudioManager.RINGER_MODE_SILENT : -1;
         if (m < 0) throw gagal("nilai mode: dering, getar, senyap");
         if (!c.getSystemService(NotificationManager.class).isNotificationPolicyAccessGranted()) {
-            throw gagal("Izin Jangan Ganggu belum diberikan. Buka menu Izin HP di aplikasi Epin.");
+            throw gagal("Izin Jangan Ganggu belum diberikan. Buka Pengaturan E-Pin > Kendali HP.");
         }
         c.getSystemService(AudioManager.class).setRingerMode(m);
         return new JSONObject().put("mode", nilai);
@@ -304,7 +304,7 @@ final class HpKontrol {
 
     private JSONObject tampilkan(Intent i, String keterangan) throws Exception {
         if (!Settings.canDrawOverlays(c)) {
-            throw gagal("Izin tampil di atas aplikasi lain belum diberikan. Buka menu Izin HP di aplikasi Epin.");
+            throw gagal("Izin tampil di atas aplikasi lain belum diberikan. Buka Pengaturan E-Pin > Kendali HP.");
         }
         c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         JSONObject out = new JSONObject().put("dibuka", keterangan);

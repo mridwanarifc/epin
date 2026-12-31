@@ -10,6 +10,7 @@ import android.content.pm.PackageManager;
 import android.media.AudioAttributes;
 import android.media.MediaPlayer;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.util.Base64;
 import android.view.View;
@@ -31,8 +32,6 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import okhttp3.Call;
@@ -62,9 +61,8 @@ public class PortableActivity extends Activity {
     private MediaPlayer player;
     private String deviceId = "", clientId = "";
     private static PortableActivity layar;
-    private final ExecutorService antrean = Executors.newSingleThreadExecutor();
-    private HpPerintah perintah;
     private boolean bicaraNanti;
+    private HpBangun bangun;
 
     static boolean hidup() {
         return layar != null;
@@ -75,7 +73,10 @@ public class PortableActivity extends Activity {
     }
 
     static void jeda() {
-        if (layar != null) layar.js("window.epinPause && epinPause()");
+        PortableActivity m = layar;
+        if (m == null) return;
+        m.runOnUiThread(() -> m.bangun.berhenti());
+        m.js("window.epinPause && epinPause()");
     }
 
     static void tutup() {
@@ -102,7 +103,17 @@ public class PortableActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         prefs = getSharedPreferences("epin", MODE_PRIVATE);
         layar = this;
-        perintah = new HpPerintah(this);
+        bangun = new HpBangun(this, new HpBangun.Pendengar() {
+            @Override
+            public void dipanggil() {
+                js("window.epinBangun && epinBangun()");
+            }
+
+            @Override
+            public void gagal(String pesan) {
+                js("window.epinBangunGagal && epinBangunGagal(" + JSONObject.quote(pesan) + ")");
+            }
+        });
         bicaraNanti = getIntent().getBooleanExtra("bicara", false);
         web = new Web(this);
         WebSettings s = web.getSettings();
@@ -144,8 +155,11 @@ public class PortableActivity extends Activity {
         frame.addView(web);
         setContentView(frame);
         web.loadUrl("https://" + HOST + "/index.html");
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 1);
+        boolean perluNotif = Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED;
+        if (perluNotif || checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(perluNotif ? new String[]{Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS}
+                    : new String[]{Manifest.permission.RECORD_AUDIO}, 1);
         }
     }
 
@@ -153,9 +167,7 @@ public class PortableActivity extends Activity {
     protected void onResume() {
         super.onResume();
         // Membuka aplikasi berarti menyalakannya lagi setelah Stop
-        HpService.prefs(this).edit().putBoolean("aktif", true).apply();
-        HpService.mulaiDariLayar(this);
-        HpTile.segarkan(this);
+        SuaraService.mulaiDariLayar(this);
     }
 
     @Override
@@ -172,7 +184,7 @@ public class PortableActivity extends Activity {
 
     /** Kembali ke E-Pin; percakapan tetap jalan di latar dan dimatikan lewat tombol Stop. */
     private void kembali() {
-        if (!HpService.jalan(this)) {
+        if (!SuaraService.jalan(this)) {
             finish();
             return;
         }
@@ -181,7 +193,7 @@ public class PortableActivity extends Activity {
 
     @Override
     public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
-        if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) HpService.mulaiDariLayar(this);
+        if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) SuaraService.mulaiDariLayar(this);
         if (pendingPermission == null) return;
         if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
             pendingPermission.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
@@ -399,34 +411,15 @@ public class PortableActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void hp(final int id, final String aksi, final String argumen) {
-            antrean.execute(() -> {
-                String hasil;
-                try {
-                    if (HpService.prefs(PortableActivity.this).getBoolean("jeda", false)) {
-                        throw new IllegalStateException("Epin sedang dijeda");
-                    }
-                    hasil = perintah.jalankan(aksi, new JSONObject(argumen)).toString();
-                } catch (Exception e) {
-                    hasil = "{\"gagal\":" + JSONObject.quote(String.valueOf(e.getMessage())) + "}";
+        public void wake(final boolean on, final String name, final boolean redam) {
+            runOnUiThread(() -> {
+                if (web == null) return;
+                if (on && SuaraService.jalan(PortableActivity.this) && !SuaraService.dijeda(PortableActivity.this)) {
+                    bangun.mulai(name, redam);
+                } else {
+                    bangun.berhenti();
                 }
-                js("__native.hp(" + id + ",'" + b64(hasil.getBytes(StandardCharsets.UTF_8)) + "')");
             });
-        }
-
-        @JavascriptInterface
-        public void userSpoke() {
-            HpPerintah.ucapan++;
-        }
-
-        @JavascriptInterface
-        public void setDevice(String device) {
-            HpService.prefs(PortableActivity.this).edit().putString("device", device).apply();
-        }
-
-        @JavascriptInterface
-        public void openSettings() {
-            runOnUiThread(() -> startActivity(new Intent(PortableActivity.this, HpActivity.class)));
         }
 
         @JavascriptInterface
@@ -442,6 +435,12 @@ public class PortableActivity extends Activity {
             runOnUiThread(PortableActivity.this::kembali);
         }
 
+        /** Token dari Kendali HP, supaya layar ini tidak perlu dihubungkan dengan kode. */
+        @JavascriptInterface
+        public String getDevice() {
+            return HpService.prefs(PortableActivity.this).getString("device", "");
+        }
+
         @JavascriptInterface
         public void radioStop() {
             runOnUiThread(PortableActivity.this::stopRadio);
@@ -451,19 +450,18 @@ public class PortableActivity extends Activity {
     @Override
     protected void onStop() {
         // Percakapan hanya dihentikan jika tidak diizinkan berjalan di latar
-        if (!HpService.jalan(this) || HpService.prefs(this).getBoolean("jeda", false)) jeda();
+        if (!SuaraService.jalan(this) || SuaraService.dijeda(this)) jeda();
         super.onStop();
     }
 
     @Override
     protected void onDestroy() {
         if (layar == this) layar = null;
-        antrean.shutdown();
+        bangun.berhenti();
         stopRadio();
         if (socket != null) socket.cancel();
         web.destroy();
         web = null;
-        HpService.mulai(this); // perbarui tombol Bicara di notifikasi
         super.onDestroy();
     }
 }
