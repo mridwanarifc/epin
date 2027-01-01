@@ -55,7 +55,8 @@ public class PortableActivity extends Activity {
             .readTimeout(40, TimeUnit.SECONDS).pingInterval(20, TimeUnit.SECONDS).build();
     private WebView web;
     private SharedPreferences prefs;
-    private PermissionRequest pendingPermission;
+    private PermissionRequest pendingPermission, izinKamera;
+    private volatile boolean tampak;
     private WebSocket socket;
     private volatile int socketId;
     private MediaPlayer player;
@@ -140,6 +141,13 @@ public class PortableActivity extends Activity {
                 runOnUiThread(() -> {
                     if (!HOST.equals(request.getOrigin().getHost())) {
                         request.deny();
+                    } else if (java.util.Arrays.asList(request.getResources()).contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) {
+                        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                            request.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+                        } else {
+                            izinKamera = request;
+                            requestPermissions(new String[]{Manifest.permission.CAMERA}, 2);
+                        }
                     } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                         request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
                     } else {
@@ -149,11 +157,20 @@ public class PortableActivity extends Activity {
                 });
             }
         });
-        // beri jarak dari status bar dan tombol navigasi
-        FrameLayout frame = new FrameLayout(this);
-        frame.setFitsSystemWindows(true);
-        frame.addView(web);
-        setContentView(frame);
+        if (Build.VERSION.SDK_INT >= 28) {
+            WindowManager.LayoutParams jendela = getWindow().getAttributes();
+            jendela.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            getWindow().setAttributes(jendela);
+        }
+        setContentView(web);
+        if (Build.VERSION.SDK_INT >= 30) {
+            // Hanya keyboard yang boleh mengecilkan tampilan
+            findViewById(android.R.id.content).setOnApplyWindowInsetsListener((v, insets) -> {
+                v.setPadding(0, 0, 0, insets.getInsets(android.view.WindowInsets.Type.ime()).bottom);
+                return insets;
+            });
+        }
+        layarPenuh();
         web.loadUrl("https://" + HOST + "/index.html");
         boolean perluNotif = Build.VERSION.SDK_INT >= 33
                 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED;
@@ -161,6 +178,33 @@ public class PortableActivity extends Activity {
             requestPermissions(perluNotif ? new String[]{Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS}
                     : new String[]{Manifest.permission.RECORD_AUDIO}, 1);
         }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean fokus) {
+        super.onWindowFocusChanged(fokus);
+        if (fokus) layarPenuh();
+    }
+
+    @SuppressWarnings("deprecation")
+    private void layarPenuh() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            android.view.WindowInsetsController k = getWindow().getInsetsController();
+            if (k == null) return;
+            k.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            k.hide(android.view.WindowInsets.Type.systemBars());
+        } else {
+            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                    | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+        }
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        tampak = true;
     }
 
     @Override
@@ -193,6 +237,16 @@ public class PortableActivity extends Activity {
 
     @Override
     public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        if (code == 2) {
+            if (izinKamera == null) return;
+            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
+                izinKamera.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+            } else {
+                izinKamera.deny();
+            }
+            izinKamera = null;
+            return;
+        }
         if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) SuaraService.mulaiDariLayar(this);
         if (pendingPermission == null) return;
         if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
@@ -294,6 +348,44 @@ public class PortableActivity extends Activity {
                                 data = safe.toString().getBytes(StandardCharsets.UTF_8);
                             }
                             done(id, r.code(), data);
+                        } catch (Exception e) {
+                            done(id, 0, new byte[0]);
+                        }
+                    }
+                });
+            } catch (Exception e) {
+                done(id, 0, new byte[0]);
+            }
+        }
+
+        @JavascriptInterface
+        public boolean terlihat() {
+            return tampak;
+        }
+
+        @JavascriptInterface
+        public void vision(int id, String url, String token, String question, String jpeg) {
+            try {
+                Request.Builder b = new Request.Builder().url(url)
+                        .header("Device-Id", deviceId)
+                        .header("Client-Id", clientId);
+                if (!token.isEmpty()) b.header("Authorization", "Bearer " + token);
+                RequestBody isi = new okhttp3.MultipartBody.Builder()
+                        .setType(okhttp3.MultipartBody.FORM)
+                        .addFormDataPart("question", question)
+                        .addFormDataPart("file", "camera.jpg", RequestBody.create(
+                                MediaType.get("image/jpeg"), Base64.decode(jpeg, Base64.DEFAULT)))
+                        .build();
+                http.newCall(b.post(isi).build()).enqueue(new Callback() {
+                    @Override
+                    public void onFailure(Call call, IOException e) {
+                        done(id, 0, new byte[0]);
+                    }
+
+                    @Override
+                    public void onResponse(Call call, Response response) {
+                        try (Response r = response) {
+                            done(id, r.code(), r.body().bytes());
                         } catch (Exception e) {
                             done(id, 0, new byte[0]);
                         }
@@ -449,6 +541,7 @@ public class PortableActivity extends Activity {
 
     @Override
     protected void onStop() {
+        tampak = false;
         // Percakapan hanya dihentikan jika tidak diizinkan berjalan di latar
         if (!SuaraService.jalan(this) || SuaraService.dijeda(this)) jeda();
         super.onStop();
