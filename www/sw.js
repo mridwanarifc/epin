@@ -1,4 +1,4 @@
-const CACHE_NAME = 'epin-v13';
+const CACHE_NAME = 'epin-v14';
 const ASSETS = [
   './', './index.html', './assets/css/styles.css', './assets/js/config.js',
   './assets/js/db.js', './assets/js/export.js', './assets/js/app.js', './manifest.json',
