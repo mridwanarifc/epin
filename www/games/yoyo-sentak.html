@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Yoyo Sentak</title>
+<meta name="claude:search" content="Game yoyo berbasis web untuk HP Android. Sentak HP untuk melempar dan menarik yoyo, miringkan untuk mengayun, atau geser layar. Ada skor, kombo, dan pilihan warna.">
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#bfe6ff;--ink:#14245c;--card:#fff;--hot:#ff5a4e}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#111c4a;--ink:#eef2ff;--card:#223173}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#111c4a;--ink:#eef2ff;--card:#223173}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font:15px system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden;user-select:none}
+header{display:flex;justify-content:space-between;padding:10px 18px}
+b{font:400 34px 'Lilita One',system-ui;display:block}
+header div:last-child{text-align:right}
+main{flex:1;position:relative;min-height:0}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#msg{text-align:center;min-height:52px;padding:4px 16px;font-weight:600}
+nav{display:flex;gap:14px;justify-content:center;padding:8px}
+nav button{width:44px;height:44px;border-radius:50%;border:4px solid var(--card)}
+#start{position:absolute;inset:auto 16px 16px;background:var(--card);border-radius:24px;padding:18px;text-align:center}
+#go{font:400 22px 'Lilita One',system-ui;background:var(--hot);color:#fff;border:0;border-radius:99px;padding:12px 34px;margin-top:12px}
+</style></head><body>
+<header><div>Skor<b id="score">0</b></div><div>Terbaik<b id="best">0</b></div></header>
+<main><canvas id="c"></canvas>
+<div id="start"><p>Genggam HP erat-erat. <strong>Sentak ke bawah</strong> untuk melempar, <strong>sentak ke atas</strong> untuk menarik, miringkan untuk mengayun.</p><button id="go">Mulai main</button></div></main>
+<div id="msg" aria-live="polite"></div>
+<nav></nav>
+<script>
+const $=id=>document.getElementById(id),cv=$('c'),x=cv.getContext('2d');
+let W,H,state='hand',L=0,v=0,spin=0,rot=0,ang=0,av=0,tilt=0,score=0,best=0,combo=0,last=0,sleepT=0,side=0,swings=0,cool=0,color='#ff5a4e',sensor=false,parts=[];
+try{best=+localStorage.getItem('yoyoBest')||0}catch(e){}
+$('best').textContent=best;
+function size(){const r=cv.getBoundingClientRect(),d=devicePixelRatio||1;W=r.width;H=r.height;cv.width=W*d;cv.height=H*d;x.setTransform(d,0,0,d,0,0)}
+addEventListener('resize',size);size();
+const say=t=>$('msg').textContent=t;
+const buzz=ms=>navigator.vibrate&&navigator.vibrate(ms);
+function add(n){score+=n;$('score').textContent=score;if(score>best){best=score;$('best').textContent=best;try{localStorage.setItem('yoyoBest',best)}catch(e){}}}
+function throwIt(p){if(state!=='hand')return;state='down';spin=Math.min(1,.45+p*.55);v=300+p*700;sleepT=swings=side=0;cool=performance.now()+600;buzz(30);say('Meluncur!')}
+function pull(){if(performance.now()<cool)return;
+ if(state!=='sleep'&&state!=='dead')return;
+ if(state==='sleep'){combo++;const n=(10+Math.round(sleepT*5))*combo;add(n);say('Tarikan mantap! +'+n+' (kombo x'+combo+')')}else{combo=0;say('Gulung ulang')}
+ state='up';v=500;buzz(20)}
+function burst(px,py){for(let i=0;i<24;i++)parts.push({x:px,y:py,vx:Math.random()*300-150,vy:Math.random()*-300,t:1})}
+function loop(t){
+ const dt=Math.min(.033,(t-last)/1000||0);last=t;
+ const max=H*.72,hx=W/2,hy=H*.08;
+ if(state==='down'){v+=1400*dt;L+=v*dt;if(L>=max){L=max;state='sleep';buzz(50);say('Tidur... ayunkan, lalu sentak ke atas')}}
+ if(state==='sleep'){L=max;sleepT+=dt;spin-=dt*.11;
+  const s=ang>.3?1:ang<-.3?-1:0;
+  if(s&&s!==side){side=s;if(++swings===4){add(50);swings=0;burst(hx+Math.sin(ang)*L,hy+Math.cos(ang)*L);say('Trik Ayunan Bayi! +50')}}
+  if(spin<=0){spin=0;state='dead';combo=0;buzz([40,60,40]);say('Putaran habis. Sentak untuk menggulung')}}
+ if(state==='up'){v+=1600*dt;L-=v*dt;if(L<=0){L=0;state='hand';burst(hx,hy+30);buzz(40)}}
+ av+=((tilt-ang)*18-av*1.2)*dt;ang+=av*dt;
+ rot+=dt*(state==='sleep'?spin*30:state==='hand'||state==='dead'?0:25);
+ const yx=hx+Math.sin(ang)*L,yy=hy+Math.cos(ang)*L+(L<30?30-L:0),R=Math.min(W*.13,54);
+ const ink=getComputedStyle(document.body).color;
+ x.clearRect(0,0,W,H);
+ x.strokeStyle=ink;x.lineWidth=2.5;x.beginPath();x.moveTo(hx,hy);x.lineTo(yx,yy);x.stroke();
+ x.fillStyle=ink;x.beginPath();x.arc(hx,hy,9,0,7);x.fill();
+ x.save();x.translate(yx,yy);
+ if(state==='sleep'){x.lineWidth=7;x.strokeStyle='#ffc933';x.beginPath();x.arc(0,0,R+10,-1.57,-1.57+6.283*spin);x.stroke()}
+ x.rotate(rot);
+ const disc=(r,c)=>{x.fillStyle=c;x.beginPath();x.arc(0,0,r,0,7);x.fill()};
+ disc(R,color);disc(R*.72,'#fff');disc(R*.55,color);
+ x.fillStyle='#ffc933';for(let i=0;i<3;i++){x.rotate(2.094);x.beginPath();x.arc(0,-R*.33,R*.13,0,7);x.fill()}
+ disc(R*.14,'#fff');x.restore();
+ parts=parts.filter(p=>(p.t-=dt)>0);
+ for(const p of parts){p.vy+=600*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;x.fillStyle=p.t>.5?'#ffc933':color;x.fillRect(p.x,p.y,7,7)}
+ requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+function motion(e){let a=e.acceleration,m;
+ if(a&&a.x!=null)m=Math.hypot(a.x,a.y,a.z);
+ else{a=e.accelerationIncludingGravity;if(!a||a.x==null)return;m=Math.abs(Math.hypot(a.x,a.y,a.z)-9.8)}
+ sensor=true;const now=performance.now();
+ if(m<11||now<cool)return;
+ if(state==='hand')throwIt(Math.min(1,(m-11)/20));else pull()}
+$('go').onclick=async()=>{
+ $('start').remove();say('Sentak HP ke bawah!');
+ try{const p=window.claude&&await claude.use('permissions');if(p)await p.request(['motion']);
+  if(window.DeviceMotionEvent&&DeviceMotionEvent.requestPermission)await DeviceMotionEvent.requestPermission()}catch(e){}
+ addEventListener('devicemotion',motion);
+ addEventListener('deviceorientation',e=>{if(e.gamma!=null)tilt=Math.max(-1,Math.min(1,e.gamma/45))});
+ setTimeout(()=>{if(!sensor)say('Sensor tidak terbaca. Buka di Chrome Android, atau geser layar ke bawah/atas.')},1500)};
+let sy=null;
+cv.onpointerdown=e=>{sy=e.clientY;cv.setPointerCapture(e.pointerId)};
+cv.onpointermove=e=>{if(!sensor&&state==='sleep')tilt=(e.clientX-W/2)/(W/2)};
+cv.onpointerup=e=>{const d=e.clientY-sy;if(d>40)throwIt(Math.min(1,d/300));else if(d<-40)pull()};
+for(const c of['#ff5a4e','#14a88f','#8b5cf6','#f58a07']){const b=document.createElement('button');b.style.background=c;b.ariaLabel='Warna yoyo '+c;b.onclick=()=>color=c;document.querySelector('nav').append(b)}
+</script></body></html>

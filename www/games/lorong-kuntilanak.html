@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lorong Kuntilanak</title>
+<meta name="claude:search" content="Game horor HP. Tahan layar untuk berjalan menyusuri lorong gelap, lepas saat sosok di ujung lorong menoleh.">
+<style>
+:root{box-sizing:border-box;color-scheme:dark;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:#000;color:#ddd;font:16px Georgia,serif;overflow:hidden;user-select:none;-webkit-user-select:none}
+main{position:relative;height:100%}
+#pad{position:absolute;left:0;right:0;bottom:0;display:flex;gap:10px;padding:14px}
+#pad button{flex:1;min-width:0;height:72px;padding:0 4px;font-size:15px;white-space:nowrap;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:#1c0d0dd9;border:2px solid #8c1010;border-radius:16px;touch-action:none;-webkit-user-select:none}
+#pad i{font-style:normal;font-size:24px;line-height:1}
+#pad button:active{background:#8c1010}
+canvas{width:100%;height:100%;display:block;touch-action:none}
+#menu{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:18px;padding:24px;text-align:center;background:#000d}
+#menu[hidden]{display:none}
+h1{color:#c01818;font-size:34px}
+button{font:18px Georgia,serif;background:#8c1010;color:#fff;border:0;border-radius:6px;padding:14px 30px}
+</style></head><body><main><canvas id="c"></canvas>
+<div id="pad"><button id="walk"><i>👣</i>Jalan</button><button id="run"><i>🏃</i>Lari</button><button id="charm"><i>📿</i><span>Jimat ×1</span></button></div>
+<div id="menu"><h1>Lorong Kuntilanak</h1><p id="text">Tahan <b>Jalan</b> (atau <b>Lari</b>, dua kali lebih cepat tetapi butuh sekejap untuk berhenti). <b>Jimat</b> membutakannya sekali tiap level. Saat tangisnya berhenti, <b>lepaskan</b>. Dia akan menoleh. Jangan bergerak sampai tangisnya terdengar lagi. Capai pintu di ujung lorong.</p><button id="go">Masuk</button></div></main>
+<script>
+const $=id=>document.getElementById(id),cv=$('c'),g=cv.getContext('2d');
+let W,H,state='menu',dist=0,timer=3,hold=false,last=0,cry=0,beat=0,ac,level=1,goal=60,speed=0,slide=0,charms=1,grab=0,gt=0,st=100,voice;
+function hush(){if(voice){voice.gain.setTargetAtTime(0,ac.currentTime,.04);voice=null}}
+function wail(){if(!ac)return;hush();const t=ac.currentTime,out=ac.createGain(),bus=ac.createGain(),dl=ac.createDelay(),fb=ac.createGain(),o=ac.createOscillator(),lfo=ac.createOscillator(),dp=ac.createGain(),env=ac.createGain();
+ o.type='sawtooth';lfo.frequency.value=6.5;dp.gain.value=22;lfo.connect(dp).connect(o.frequency);env.gain.setValueAtTime(0,t);
+ [[0,.45,620,760],[.55,.4,700,600],[1.05,1.3,840,430]].forEach(([at,d,a,b])=>{o.frequency.setValueAtTime(a,t+at);o.frequency.exponentialRampToValueAtTime(b,t+at+d);env.gain.linearRampToValueAtTime(.5,t+at+.12);env.gain.linearRampToValueAtTime(0,t+at+d)});
+ o.connect(env);for(const[f,q]of[[750,7],[1180,9],[2900,12]]){const x=ac.createBiquadFilter();x.type='bandpass';x.frequency.value=f;x.Q.value=q;env.connect(x).connect(bus)}
+ dl.delayTime.value=.23;fb.gain.value=.45;bus.connect(out);bus.connect(dl);dl.connect(fb).connect(dl);dl.connect(out);out.connect(ac.destination);o.start(t);lfo.start(t);o.stop(t+2.4);lfo.stop(t+2.4);voice=out}
+function size(){W=cv.width=cv.clientWidth;H=cv.height=cv.clientHeight}addEventListener('resize',size);size();
+function sound(f,to,d,vol,type='sine'){if(!ac)return;const o=ac.createOscillator(),a=ac.createGain(),t=ac.currentTime;o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(to,t+d);a.gain.setValueAtTime(.001,t);a.gain.linearRampToValueAtTime(vol,t+.03);a.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(a).connect(ac.destination);o.start(t);o.stop(t+d)}
+function end(win,why){state=win?'win':'dead';hold=false;grab=0;hush();
+ if(!win){for(const f of[700,743,1050,1490])sound(f,f/4,1.8,.22,'sawtooth');sound(80,30,2,.5,'square');navigator.vibrate&&navigator.vibrate([300,60,500])}
+ const lv=level;if(win)level++;
+ setTimeout(()=>{$('menu').hidden=false;$('text').textContent=win?'Level '+lv+' lolos. Di balik pintu ada lorong yang lebih panjang...':why||'Dia melihatmu bergerak di meter ke-'+(dist|0)+'.';$('go').textContent=win?'Level '+level:'Ulangi level '+level},win?300:2200)}
+function oval(x,y,rx,ry,c){g.fillStyle=c;g.beginPath();g.ellipse(x,y,rx,ry,0,0,7);g.fill()}
+function ghost(x,y,s,look){g.save();g.translate(x,y);g.scale(s,s);
+ g.fillStyle='#d8d8d0';g.beginPath();g.moveTo(-.5,.6);g.lineTo(.5,.6);g.lineTo(1,4);g.lineTo(-1,4);g.fill();
+ oval(0,0,.75,1,'#050505');
+ if(look){oval(0,.05,.45,.75,'#aab5a6');for(const k of[-1,1]){oval(k*.2,-.15,.15,.2,'#000');oval(k*.2,-.13,.035,.035,'#f11')}oval(0,.45,.2,.28+Math.random()*.06,'#160000')}
+ g.strokeStyle='#050505';for(let i=-6;i<=6;i++){if(look&&Math.abs(i)<3)continue;g.lineWidth=.12;g.beginPath();g.moveTo(i*.08,-.8);g.quadraticCurveTo(i*.15,.4,i*.12,2+Math.abs(i%3)*.4);g.stroke()}
+ g.restore()}
+function loop(t){requestAnimationFrame(loop);const dt=Math.min(.05,(t-last)/1000||0);last=t;
+ const playing=['cry','quiet','look'].includes(state);
+ if(playing&&grab>0){if((gt-=dt)<=0)end(false,'Tangan dari lantai menyeretmu ke bawah.')}
+ else if(playing){timer-=dt;
+  if(timer<=0){if(state==='cry'){state='quiet';hush();timer=Math.max(.4,1-level*.1)}else if(state==='quiet'){state='look';timer=1.5+Math.random()*(1+level*.4);sound(1300,200,.5,.3,'sawtooth')}else{state='cry';cry=0;timer=1+Math.random()*Math.max(1.5,4-level*.4)}}
+  slide=hold?(speed>6?.25:0):slide-dt;
+  if(state==='look'&&(hold||slide>0))end(false);
+  else if(hold){const sp=speed>6&&st>0?speed:6;st=Math.max(0,Math.min(100,st+dt*(speed>6?-35:20)));dist+=dt*sp;
+   if(dist>8&&Math.random()<dt*(.04+level*.02)){grab=Math.min(12,4+level);gt=3.5;hold=false;slide=0;sound(90,45,.6,.6,'square');navigator.vibrate&&navigator.vibrate(300)}if((beat-=dt)<=0){beat=speed>6?.25:.45;sound(70,40,.12,.5)}}
+  if(!hold)st=Math.min(100,st+dt*20);
+  if(state==='cry'&&(cry-=dt)<=0){cry=2.6;wail()}
+  if(level>2&&state==='cry'&&Math.random()<dt*.12){cry=.9;hush()}
+  if(dist>=goal)end(true)}
+ const cx=W/2,cy=H*.42,flick=Math.random()<.05?.4:1;
+ if(state==='dead'){g.fillStyle=Math.random()<.25?'#600':'#000';g.fillRect(0,0,W,H);ghost(cx+Math.random()*30-15,H*.45+Math.random()*30-15,H*(.34+Math.random()*.08),true);return}
+ g.fillStyle='#000';g.fillRect(0,0,W,H);
+ const quad=(c,p)=>{g.fillStyle=c;g.beginPath();p.forEach((q,k)=>g[k?'lineTo':'moveTo'](q[0],q[1]));g.fill()};
+ const red=state==='look';
+ for(let i=10;i>=0;i--){const off=dist*.6%1,n=i+Math.floor(dist*.6),z=Math.max(.7,i+1-off),f=z+1,l=Math.min(1,1.6/z)*flick,
+  col=(r,gr,b)=>`rgb(${r*l*(red?1.3:1)|0},${gr*l*(red?.35:1)|0},${b*l*(red?.35:1)|0})`,
+  P=(d,sx,sy)=>[cx+sx*W*.75/d,cy+sy*H*.55/d];
+  quad(col(n%2?74:62,n%2?48:40,30),[P(z,-1,1),P(z,1,1),P(f,1,1),P(f,-1,1)]);
+  quad(col(35,32,30),[P(z,-1,-1),P(z,1,-1),P(f,1,-1),P(f,-1,-1)]);
+  for(const k of[-1,1]){quad(col(92,96,78),[P(z,k,-1),P(f,k,-1),P(f,k,1),P(z,k,1)]);
+   quad(col(52,30,22),[P(z,k,.45),P(f,k,.45),P(f,k,1),P(z,k,1)]);
+   if((n+(k>0?2:0))%4===0){quad(col(38,20,12),[P(z+.15,k,-.5),P(f-.15,k,-.5),P(f-.15,k,1),P(z+.15,k,1)]);const q=P(z+.3,k*.98,.2);oval(q[0],q[1],4/z+1,4/z+1,col(200,170,80))}
+   if((n*7+k+9)%9===0){const q=P(z+.5,k*.97,-.1);oval(q[0],q[1],9/z,22/z,col(120,8,8))}}
+  if(n%3===0){const q=P(z+.5,0,-.92),a=g.createRadialGradient(q[0],q[1],1,q[0],q[1],W*.5/z);a.addColorStop(0,col(255,214,140));a.addColorStop(.08,`rgba(255,190,110,${.25*l})`);a.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=a;g.fillRect(0,0,W,H)}}
+ quad('#000',[[cx-W*.065,cy-H*.048],[cx+W*.065,cy-H*.048],[cx+W*.065,cy+H*.048],[cx-W*.065,cy+H*.048]]);
+ const v=g.createRadialGradient(cx,cy,H*.18,cx,cy,H*.7);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,'rgba(0,0,0,.92)');g.fillStyle=v;g.fillRect(0,0,W,H);
+ ghost(cx,cy,H*(.02+dist/goal*.09),state==='look');
+ g.fillStyle='#bbb';g.font='18px Georgia';g.textAlign='center';g.fillText('Level '+level+'  ·  '+(dist|0)+' / '+goal+' m',cx,30);g.fillStyle='#8c1010';g.fillRect(20,42,(W-40)*Math.min(1,dist/goal),5);g.fillStyle='#c9a227';g.fillRect(20,51,(W-40)*st/100,3);
+ if(grab>0){g.fillStyle='#300000b0';g.fillRect(0,0,W,H);for(const k of[-1,1]){const x=cx+k*W*.22;oval(x,H*.76,26,40,'#9aa690');for(let i=-2;i<3;i++){g.strokeStyle='#9aa690';g.lineWidth=9;g.beginPath();g.moveTo(x+i*10,H*.73);g.lineTo(x+i*20,H*.63+Math.random()*8);g.stroke()}}
+  g.fillStyle='#fff';g.font='bold 24px Georgia';g.fillText('KETUK CEPAT! '+grab,cx,H*.3);g.fillRect(cx-80,H*.33,160*gt/3.5,6)}}
+requestAnimationFrame(loop);
+$('go').onclick=()=>{try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}size();$('menu').hidden=true;dist=0;timer=3;hold=false;slide=0;goal=40+level*20;charms=1;$('charm').lastChild.textContent='Jimat ×1';grab=0;st=100;state='cry';cry=0};
+for(const[id,sp]of[['walk',6],['run',12]]){const b=$(id);b.onpointerdown=e=>{hold=true;speed=sp;b.setPointerCapture(e.pointerId)};b.onpointerup=b.onpointercancel=()=>hold=false}
+$('charm').onclick=()=>{if(!charms||!['cry','quiet','look'].includes(state))return;charms=0;$('charm').lastChild.textContent='Jimat ×0';hush();state='cry';timer=3;sound(900,1800,.8,.2)};
+document.querySelector('main').addEventListener('pointerdown',()=>{if(grab>0&&!--grab){hold=false;sound(400,900,.2,.2)}});
+$('pad').oncontextmenu=e=>e.preventDefault();
+cv.oncontextmenu=e=>e.preventDefault();
+</script></body></html>

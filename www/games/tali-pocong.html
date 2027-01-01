@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tali Pocong</title>
+<meta name="claude:search" content="Game horor HP bertema pocong di kuburan malam. Arahkan lentera dengan jari, lepaskan ikatan pocong sebelum ia melompat sampai di depanmu.">
+<style>
+:root{box-sizing:border-box;color-scheme:dark;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:#020308;color:#dfe3ea;font:16px Georgia,serif;overflow:hidden;user-select:none;-webkit-user-select:none}
+main{position:relative;height:100%}
+canvas{width:100%;height:100%;display:block;touch-action:none}
+#menu{position:absolute;inset:0;background:#020308e6;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:18px;padding:26px;text-align:center;line-height:1.6}
+#menu[hidden]{display:none}
+h1{color:#d92b2b;font-size:40px;letter-spacing:4px}
+button{font:18px Georgia,serif;background:#8c1010;color:#fff;border:1px solid #e55;border-radius:30px;padding:13px 34px}
+</style></head><body><main><canvas id="c"></canvas>
+<div id="menu"><h1>TALI POCONG</h1><p id="text">Tahan jari pada pocong untuk menyorotnya dan melepas ikatan. <b>Lepaskan jari sebelum lingkaran merah penuh</b>, atau dia mengamuk. Lepas semua ikatan sebelum dia sampai. Tiap malam ada jebakan baru.</p><button id="go">Masuk kuburan</button></div></main>
+<script>
+const $=id=>document.getElementById(id),cv=$('c'),g=cv.getContext('2d');
+const need=()=>Math.min(5,2+night);
+let fake=false,fakeT=0,shift=false,W,H,run=false,dead=false,night=1,d,px,hop,knots,prog,anger,oil,finger=null,lit=false,last=0,moan=2,cric=1,ac,amb=[];
+function size(){W=cv.width=cv.clientWidth;H=cv.height=cv.clientHeight}addEventListener('resize',size);size();
+function out(src,vol,pan=0){const a=ac.createGain(),p=ac.createStereoPanner();a.gain.value=vol;p.pan.value=pan;src.connect(a).connect(p).connect(ac.destination);return a}
+function tone(f,to,dur,vol,type='sine',pan=0,at=0){if(!ac)return;const o=ac.createOscillator(),t=ac.currentTime+at;o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(to,t+dur);const a=out(o,.001,pan);a.gain.setValueAtTime(.001,t);a.gain.linearRampToValueAtTime(vol,t+.02);a.gain.exponentialRampToValueAtTime(.001,t+dur);o.start(t);o.stop(t+dur)}
+function noise(dur,vol,f,type='bandpass',loop=false){if(!ac)return;const b=ac.createBuffer(1,ac.sampleRate*dur|0,ac.sampleRate),x=b.getChannelData(0);for(let i=0;i<x.length;i++)x[i]=(Math.random()*2-1)*(loop?1:Math.sin(Math.PI*i/x.length));const s=ac.createBufferSource(),q=ac.createBiquadFilter();s.buffer=b;s.loop=loop;q.type=type;q.frequency.value=f;s.connect(q);out(q,vol);s.start();return s}
+function groan(vol,pan){if(!ac)return;const t=ac.currentTime,o=ac.createOscillator(),l=ac.createOscillator(),lg=ac.createGain(),e=ac.createGain();o.type='sawtooth';o.frequency.setValueAtTime(130,t);o.frequency.linearRampToValueAtTime(78,t+2);l.frequency.value=7;lg.gain.value=9;l.connect(lg).connect(o.frequency);e.gain.setValueAtTime(0,t);e.gain.linearRampToValueAtTime(vol,t+.6);e.gain.linearRampToValueAtTime(0,t+2);o.connect(e);for(const f of[420,900]){const q=ac.createBiquadFilter();q.type='bandpass';q.frequency.value=f;q.Q.value=6;e.connect(q);out(q,1,pan)}o.start(t);l.start(t);o.stop(t+2);l.stop(t+2)}
+function ambient(on){amb.forEach(s=>s.stop());amb=[];if(on&&ac){amb.push(noise(3,.12,320,'lowpass',true));const o=ac.createOscillator();o.frequency.value=43;out(o,.12);o.start();amb.push(o)}}
+const oval=(x,y,rx,ry,c,r=0)=>{g.fillStyle=c;g.beginPath();g.ellipse(x,y,rx,ry,r,0,7);g.fill()};
+const line=(c,w,...p)=>{g.strokeStyle=c;g.lineWidth=w;g.lineCap='round';g.beginPath();for(let i=0;i<p.length;i+=2)g[i?'lineTo':'moveTo'](p[i],p[i+1]);g.stroke()};
+function pocong(x,y,s,ghost){g.save();g.translate(x,y);g.scale(s,s);
+ const q=g.createLinearGradient(-40,0,40,0);q.addColorStop(0,'#6d6b5e');q.addColorStop(.45,'#e6e2cf');q.addColorStop(1,'#57554a');g.fillStyle=q;
+ g.beginPath();g.moveTo(-9,-92);g.bezierCurveTo(-34,-86,-24,-48,-20,-42);g.bezierCurveTo(-46,-18,-30,40,-13,82);g.lineTo(-19,100);g.lineTo(18,100);g.lineTo(11,82);g.bezierCurveTo(30,40,46,-18,20,-42);g.bezierCurveTo(24,-48,34,-86,9,-92);g.lineTo(17,-112);g.lineTo(0,-98);g.lineTo(-15,-110);g.fill();
+ for(const[a,b]of[[-30,-18],[0,6],[34,28],[60,70]])line('#4a463866',1.5,-26,a,4,b,26,a-4);
+ oval(0,-62,15,23,'#77806a');for(const k of[-1,1]){oval(k*6.5,-68,5.5,7,'#1d1014',k*.3);oval(k*6,-67,3.5,4.5,'#000');ghost||oval(k*6,-66,1.1,1.1,'#ff2a18');line('#3a0505',1.2,k*7,-62,k*8,-50+k*3)}
+ oval(0,-48,5,8+Math.random()*2,'#0c0000');for(let i=-1;i<2;i++)line('#b9ad80',1,i*3,-55,i*3,-52);
+ line('#56604a',.6,-11,-58,-7,-52,-10,-44);oval(9,-20,5,11,'#3b2a14aa');oval(-12,45,7,15,'#3b2a14aa');
+ for(let i=0;i<need();i++){const ty=[-96,-34,86,30,-8][i];if(i>=knots){line('#8d866c',5,-14,ty,14,ty);line('#8d866c',3,0,ty,7,ty+13)}}
+ g.restore()}
+function start(){d=0;px=.5;hop=2;knots=0;prog=0;anger=0;oil=100;finger=null;dead=false;run=true;fake=night>1;fakeT=0;shift=false;ambient(true)}
+function end(win,why){run=false;finger=null;ambient(false);
+ if(win){night++;tone(520,1040,1.2,.15)}else{dead=true;noise(1.8,1,1500);for(const f of[610,655,930,1420])tone(f,f/5,2,.2,'sawtooth');tone(70,30,2,.6,'square');navigator.vibrate&&navigator.vibrate([400,80,700])}
+ setTimeout(()=>{$('menu').hidden=false;$('text').textContent=why;$('go').textContent=win?'Malam '+night:'Ulangi malam '+night;
+  if(win)$('text').textContent=why+' Malam '+night+': '+['','','muncul pocong palsu (matanya tidak merah), jangan disorot.','dia berpindah saat ikatannya setengah lepas.','lenteramu bisa mati tiba-tiba. Sentuh lagi.'][Math.min(4,night)]},win?600:2400)}
+function loop(t){requestAnimationFrame(loop);const dt=Math.min(.05,(t-last)/1000||0);last=t;
+ if(dead){g.fillStyle=Math.random()<.2?'#600':'#000';g.fillRect(0,0,W,H);const s=H/130*(1+Math.random()*.15);pocong(W/2+Math.random()*26-13,H*.45+62*s,s);return}
+ const hz=H*.4,dd=d||0,s=H/900+dd*dd*H/300,x=W*(.5+((px||.5)-.5)*(1-dd*.4)),base=hz+H*.06+dd*H*.42,jump=run&&hop<.45?Math.sin(hop/.45*Math.PI)*30*s:0,y=base-100*s-jump;
+ lit=run&&finger&&Math.abs(finger.x-x)<Math.max(50,45*s)&&finger.y>y-120*s&&finger.y<base+30;
+ if(run){oil-=dt*(finger?3+night*.6:.5);fakeT-=dt;
+  if(fake&&finger&&fakeT<=0&&Math.abs(finger.x-W*(px<.5?px+.4:px-.4))<45&&finger.y>H*.3&&finger.y<H*.8){fake=false;fakeT=1;finger=null;d+=.14;groan(.9,0);tone(150,1200,.6,.3,'sawtooth')}
+  if(lit){prog+=dt/(1.1+night*.15);anger+=dt/Math.max(.9,2-night*.22);
+   if(night>2&&!shift&&prog>.5){shift=true;px=px<.5?px+.35:px-.35;finger=null;noise(.4,.5,2000)}
+   else 
+   if(prog>=1){knots++;prog=0;anger=0;finger=null;tone(900,300,.5,.2,'triangle');shift=false;if(knots<need()){px=.15+Math.random()*.7;groan(.5,px*2-1)}}
+   if(anger>=1){anger=0;prog=0;finger=null;d+=.18;px=.15+Math.random()*.7;groan(.9,px*2-1);tone(200,900,.4,.3,'sawtooth')}}
+  else{anger=Math.max(0,anger-dt*.7);
+   if(night>3&&finger&&Math.random()<dt*.15){finger=null;noise(.6,.4,500);tone(300,60,.5,.2)}
+   if((hop-=dt)<=0){hop=Math.max(.6,2-night*.28);d+=.07+night*.012;fake=night>1&&Math.random()<.7;px=Math.max(.12,Math.min(.88,px+Math.random()*.5-.25));tone(90,35,.3,.2+d*.6,'sine',px*2-1);noise(.2,.1+d*.4,700);d>.6&&navigator.vibrate&&navigator.vibrate(60)}}
+  if((moan-=dt)<=0){moan=3+Math.random()*4*(1-d);groan(.2+d*.6,px*2-1)}
+  if((cric-=dt)<=0){cric=.6+Math.random();if(d<.6)for(let i=0;i<3;i++)tone(4200,4100,.04,.03,'sine',.7,i*.07)}
+  if(knots>=need())end(true,'Ikatannya lepas. Pocong itu rebah... tapi tanah di sebelahnya mulai bergerak.');
+  else if(d>=1)end(false,'Wajahnya tepat di depan wajahmu.');
+  else if(oil<=0)end(false,'Lenteramu padam. Ada kain basah menyentuh tengkukmu.')}
+ let q=g.createLinearGradient(0,0,0,H);q.addColorStop(0,'#050818');q.addColorStop(.4,'#1b2740');q.addColorStop(.41,'#121a14');q.addColorStop(1,'#030503');g.fillStyle=q;g.fillRect(0,0,W,H);
+ oval(W*.78,H*.12,26,26,'#dfe6d0');oval(W*.75,H*.11,24,24,'#0a1024');
+ line('#05070c',10,W*.1,hz+30,W*.12,H*.2,W*.02,H*.1);line('#05070c',5,W*.12,H*.24,W*.28,H*.15,W*.3,H*.09);
+ for(let i=0;i<14;i++){const r=i/14,gx=W*((i*.37)%1),gy=hz+r*r*H*.45+8,k=.3+r;if(Math.abs(gx-W/2)<W*.18)continue;g.fillStyle='#3d4650';g.beginPath();g.roundRect(gx-14*k,gy-34*k,28*k,38*k,[14*k,14*k,0,0]);g.fill();oval(gx,gy+6*k,24*k,7*k,'#0b0f0a')}
+ if(run){if(fake)pocong(W*(px<.5?px+.4:px-.4),base-100*s,s,true);oval(x,base+4,30*s,6*s,'#000a');pocong(x,y,s)}
+ for(let i=0;i<4;i++)oval((t/60+i*W*.4)%(W*1.6)-W*.3,hz+i*H*.09+20,W*.45,22,'#9fb0c20d');
+ const lx=finger?finger.x:W/2,ly=finger?finger.y:H*.7,R=finger?W*.6:W*.95;
+ q=g.createRadialGradient(lx,ly,20,lx,ly,R);q.addColorStop(0,finger?'rgba(255,190,90,.16)':'rgba(0,0,0,.25)');q.addColorStop(1,'rgba(0,0,0,.93)');g.fillStyle=q;g.fillRect(0,0,W,H);
+ if(!run)return;
+ for(const k of[-1,1])oval(x+k*6*s,y-66*s,1.3*s,1.3*s,'#ff2a18');
+ if(lit&&finger){g.lineWidth=5;for(const[r,v,c]of[[34,prog,'#8fe3a0'],[43,anger,'#ff3b30']]){g.strokeStyle=c;g.beginPath();g.arc(finger.x,finger.y,r,-1.57,-1.57+6.283*v);g.stroke()}}
+ g.fillStyle='#dfe3ea';g.font='17px Georgia';g.textAlign='left';g.fillText('Malam '+night+'  ·  Ikatan '+knots+'/'+need(),16,30);
+ g.fillStyle='#333';g.fillRect(16,42,110,6);g.fillStyle='#e8a43a';g.fillRect(16,42,1.1*oil,6)}
+requestAnimationFrame(loop);
+const at=e=>{const r=cv.getBoundingClientRect();finger={x:e.clientX-r.left,y:e.clientY-r.top}};
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);at(e)};
+cv.onpointermove=e=>{if(finger)at(e)};
+cv.onpointerup=cv.onpointercancel=()=>finger=null;
+cv.oncontextmenu=e=>e.preventDefault();
+$('go').onclick=()=>{try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}size();$('menu').hidden=true;start()};
+</script></body></html>
