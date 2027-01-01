@@ -155,6 +155,9 @@ if ($('kdMenu')) $('kdMenu').onclick = () => {
   pesan = ''; segarkan(); clearInterval(jadwal); jadwal = setInterval(segarkan, 1500);
 };
 
+// APK tanpa kontrol HP: menu Kendali HP disembunyikan
+Hp.status().then(d => { if (!d.lengkap) $('kdMenu')?.remove(); });
+
 // Keluar atau ganti akun: kendali HP ikut diputus
 let kosongSejak = 0;
 setInterval(async () => {
