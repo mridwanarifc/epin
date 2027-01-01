@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
   <meta name="theme-color" content="#1E3FA8" />
   <title>E-Pin - Keuangan Pribadi</title>
   <link rel="manifest" href="manifest.json" />
@@ -747,13 +747,12 @@ html[data-theme="dark"] :is(.wx-rain:not(.wx-hero *)) { color: var(--link); }
 #screen-main.fs-mode :is(.top-bar, .game-how) { display: none; }
 #screen-main.fs-mode .fs-exit { display: block; position: fixed; top: calc(8px + env(safe-area-inset-top)); right: 10px; width: 38px; height: 38px; border: 0; border-radius: 50%; background: rgba(15,20,40,.65); color: #fff; font-size: 18px; z-index: 71; }
 #screen-main.fs-mode .game-frame { height: calc(100dvh - 62px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); min-height: 0; }
+.game-banner.reward-banner { background: linear-gradient(115deg, #0F766E, #1D4ED8); }
+.game-banner.reward-banner small { color: #D5F5F1; }
+body.ketik :is(.bottom-nav, #miniPlayer) { display: none; }
+body.ketik .screen.active { padding-bottom: 45vh; }
 .harian-banner { background: linear-gradient(115deg, #C2410C, #BE185D); }
 .game-banner.harian-banner small { color: #FFE4EC; }
-.hh { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
-.hh button { border: 0; border-radius: 18px; padding: 14px 6px; font: inherit; font-size: 12px; font-weight: 700; line-height: 1.3; color: #fff; cursor: pointer; background: linear-gradient(150deg, hsl(var(--h) 70% 48%), hsl(var(--h) 72% 34%)); }
-.hh button span { display: block; font-size: 28px; margin-bottom: 6px; }
-.hh button:active { transform: scale(.96); }
-.hsalam { margin: 0 0 10px; font-size: 20px; font-weight: 800; }
 /* ---------- Warung Tengah Malam ---------- */
 /* Layar penuh: menutupi bilah atas dan navigasi aplikasi */
 #screen-main.wm-mode :is(.top-bar, .game-stats, .game-how, .game-over) { display: none !important; }
@@ -932,6 +931,7 @@ html[data-theme="dark"] :is(.wx-rain:not(.wx-hero *)) { color: var(--link); }
         <div id="dashBills"></div>
         <button type="button" class="game-banner" onclick="navigate('game')"><span class="emo" aria-hidden="true">🎮</span><span>Hiburan<small>Game, radio, TV, dan film</small></span><svg class="i" aria-hidden="true"><use href="#i-chevron-right"></use></svg></button>
         <button type="button" class="game-banner harian-banner" onclick="navigate('harian')"><span class="emo" aria-hidden="true">🌤️</span><span>Harian<small>Cuaca, sholat, berita, dan catatan</small></span><svg class="i" aria-hidden="true"><use href="#i-chevron-right"></use></svg></button>
+        <button type="button" class="game-banner reward-banner" onclick="navigate('reward')"><span class="emo" aria-hidden="true">🎁</span><span>Self Reward<small>Cari hotel, tiket, dan pulsa termurah</small></span><svg class="i" aria-hidden="true"><use href="#i-chevron-right"></use></svg></button>
         <div id="dashStart" class="card" style="display:none">
           <div class="card-title">Mulai dari sini</div>
           <p class="hint" style="margin:2px 0 10px">Tiga langkah supaya E-Pin langsung berguna.</p>
@@ -970,7 +970,6 @@ html[data-theme="dark"] :is(.wx-rain:not(.wx-hero *)) { color: var(--link); }
           <span class="pt-teks"><b>Coba EPin Portable</b><small>Asisten suara 3D di HP kamu</small></span>
           <span class="pt-go">Coba</span>
         </button>
-        <button type="button" class="card sr-banner" onclick="navigate('reward')"><span class="tile tone-pink"><svg class="i" aria-hidden="true"><use href="#i-gift"></use></svg></span><span>Self Reward<small>Cari hotel, tiket, dan pulsa termurah</small></span><svg class="i" aria-hidden="true"><use href="#i-chevron-right"></use></svg></button>
       </div>
       </div>
     </section>
@@ -997,7 +996,7 @@ html[data-theme="dark"] :is(.wx-rain:not(.wx-hero *)) { color: var(--link); }
         </div>
         <div class="card">
           <div class="form-group" id="groupKategori">
-            <div class="label-row"><span class="form-label">Untuk apa?</span><button type="button" id="btnCategories" class="link-btn" onclick="openModal('modalKategori')">Kelola kategori</button></div>
+            <div class="label-row"><span class="form-label" id="katLabel">Untuk apa?</span><button type="button" id="btnCategories" class="link-btn" onclick="openModal('modalKategori')">Kelola kategori</button></div>
             <select id="txKategori" class="select-field native-hidden" aria-label="Kategori"></select>
             <div class="pick-row" data-for="txKategori" role="group" aria-label="Kategori"></div>
           </div>
@@ -2537,6 +2536,7 @@ window.EPIN_EXPORT = (function () {
       // Kategori lama dari Sheet tetap dipertahankan saat diubah
       $('txKategori').innerHTML = options(category && !list.includes(category) ? [...list, category] : list, category);
     }
+    $('katLabel').textContent = tipe === 'Pemasukan' ? 'Sumber dana' : 'Untuk apa?';
     $('btnCategories').style.display = tipe === 'Pengeluaran' ? '' : 'none';
     syncPickers();
   }
@@ -5151,6 +5151,7 @@ window.EPIN_EXPORT = (function () {
     const stage = $('gameStage');
     stage.innerHTML = ''; stage.className = 'game-stage';
     g.run(stage, makeApi(g));
+    if (g.id !== 'warungmalam') layarPenuh(g.cat === 'horor' || g.id === 'rumah-si-meong');
   }
 
   function open(id) {
@@ -5165,13 +5166,22 @@ window.EPIN_EXPORT = (function () {
   function layarPenuh(on) {
     $('screen-main').classList.toggle('fs-mode', on);
     const d = document.documentElement;
+    if (window.EpinLayar) return window.EpinLayar.penuh(on);
+    if (window.Capacitor && window.Capacitor.isNativePlatform()) return;
     if (on && d.requestFullscreen) d.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
     else if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
   }
   $('gameFull').addEventListener('click', () => layarPenuh(true));
   $('gameExitFull').addEventListener('click', () => layarPenuh(false));
   // Tombol kembali HP keluar dari layar penuh browser: ikut tutup tampilannya
-  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) $('screen-main').classList.remove('fs-mode'); });
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && !(window.Capacitor && window.Capacitor.isNativePlatform())) $('screen-main').classList.remove('fs-mode'); });
+
+  // Keyboard: sembunyikan navigasi dan geser kolom yang diketik ke tengah layar
+  const ketik = e => e && e.matches && e.matches('textarea, input:not([type=button],[type=checkbox],[type=radio],[type=range],[type=file],[type=submit])');
+  const geser = () => { const a = document.activeElement; if (ketik(a)) a.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
+  document.addEventListener('focusin', e => { if (ketik(e.target)) { document.body.classList.add('ketik'); setTimeout(geser, 350); } });
+  document.addEventListener('focusout', () => setTimeout(() => { if (!ketik(document.activeElement)) document.body.classList.remove('ketik'); }, 100));
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', () => setTimeout(geser, 50));
 
   const go = window.navigate;
   window.navigate = (id, ...rest) => {
@@ -6436,16 +6446,7 @@ window.EPIN_EXPORT = (function () {
     const more = el('button', 'v-more');
     more.append(ic('right', 20)); more.setAttribute('aria-label', 'Buka semua alat');
     const tool = tap(card(div('hr', el('b', '', 'Kalkulator & alat'), tap(more, () => open('alat'))), tiles), () => open('alat'));
-    const jam = new Date().getHours();
-    const salam = el('p', 'hsalam', 'Selamat ' + (jam < 11 ? 'pagi' : jam < 15 ? 'siang' : jam < 18 ? 'sore' : 'malam') + ' 👋');
-    const WARNA = [212, 350, 32, 160, 140, 265, 335, 20, 190];
-    const grid = div('hh', ...PAGES.map(([id, ico, title], i) => {
-      const b = tap(el('button'), () => open(id));
-      b.type = 'button'; b.style.setProperty('--h', WARNA[i]);
-      b.append(el('span', '', ico), title);
-      return b;
-    }));
-    box.replaceChildren(salam, grid, w, s, ...extraCards(), div('h2c', notesCard, q), tool, head('Berita terkini', () => open('berita'), 'Lihat semua ›'), nw);
+    box.replaceChildren(w, s, ...extraCards(), div('h2c', notesCard, q), tool, head('Berita terkini', () => open('berita'), 'Lihat semua ›'), nw);
 
     const p = prefs();
     getJson(`https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&current=temperature_2m,weather_code&hourly=temperature_2m,weather_code&daily=weather_code,temperature_2m_max&timezone=Asia%2FJakarta`).then(d => {
