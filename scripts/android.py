@@ -115,15 +115,26 @@ open(st,'w').write(x)
 os.makedirs('android/app/src/standar',exist_ok=True)
 open('android/app/src/standar/AndroidManifest.xml','w').write('''<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" tools:node="remove" />
+    <uses-permission android:name="android.permission.READ_CONTACTS" tools:node="remove" />
+    <uses-permission android:name="android.permission.SEND_SMS" tools:node="remove" />
+    <uses-permission android:name="android.permission.CALL_PHONE" tools:node="remove" />
+    <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" tools:node="remove" />
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" tools:node="remove" />
     <application>
         <service android:name=".HpNotif" tools:node="remove" />
         <service android:name=".HpAkses" tools:node="remove" />
+        <service android:name=".HpService" tools:node="remove" />
+        <service android:name=".HpTile" tools:node="remove" />
+        <receiver android:name=".HpBoot" tools:node="remove" />
+        <activity android:name=".HpFoto" tools:node="remove" />
     </application>
 </manifest>
 ''')
 
 g='android/app/build.gradle'
-x=open(g).read().replace('versionCode 1','versionCode 6').replace('versionName "1.0"','versionName "6.0"')
+x=open(g).read().replace('versionCode 1','versionCode 7').replace('versionName "1.0"','versionName "7.0"')
 x+='''
 android {
     buildTypes {
