@@ -74,9 +74,10 @@ if (!window.AndroidBridge) $('pesanBangun').textContent = 'Panggil nama hanya be
 let diamSejak = 0, siaga = false, kirimTerakhir = 0;
 function aturBangun(now) {
   if (!window.AndroidBridge?.wake) return;
-  const boleh = set.bangun && App.powered && App.state === 'idle' && !App.game && !App.radio && !App.system;
+  const boleh = set.bangun && App.powered && App.state === 'idle' && !App.game && !App.radio;
   if (!boleh) diamSejak = 0; else if (!diamSejak) diamSejak = now;
-  const mau = boleh && now - diamSejak > 900;
+  // saat ada pesan (mis. error), beri waktu untuk dibaca lalu tetap dengarkan namanya lagi
+  const mau = boleh && now - diamSejak > (App.system ? 8000 : 900);
   if (mau && !siaga) App.lepasMik(); // mikrofon harus bebas untuk pengenal suara
   // diulang berkala: aman, dan menyambung lagi setelah jeda
   if (mau !== siaga || (mau && now - kirimTerakhir > 3000)) { siaga = mau; kirimTerakhir = now; window.AndroidBridge.wake(mau, set.nama, set.redam); }
@@ -85,8 +86,14 @@ window.epinBangun = () => {
   siaga = false; diamSejak = 0;
   if (!App.powered || App.state !== 'idle') return;
   A.emosi('happy', 3000);
+  A.sapa(); kilatPercik();
   App.bangun(set.sapa ? 'Halo ' + set.nama : null);
 };
+// hiasan: percikan bintang saat namanya dipanggil
+function kilatPercik() {
+  const el = $('percik');
+  el.classList.remove('nyala'); void el.offsetWidth; el.classList.add('nyala');
+}
 window.epinBangunGagal = pesan => { $('pesanBangun').textContent = pesan; };
 
 // ---------- status, teks, dan karakter ----------
@@ -101,6 +108,7 @@ function detak() {
   tulis($('tanggal'), `${HARI[d.getUTCDay()]}, ${d.getUTCDate()} ${BULAN[d.getUTCMonth()]}`);
   const kunci = !App.powered ? 'mati' : s === 'idle' && siaga ? 'siaga' : s;
   if ($('status').dataset.s !== kunci) $('status').dataset.s = kunci;
+  if (document.body.dataset.s !== kunci) document.body.dataset.s = kunci;
   tulis($('status').lastChild, kunci === 'mati' ? 'Mati' : kunci === 'siaga' ? `Panggil "${set.nama}"` : App.thinking && s !== 'speaking' ? 'Berpikir…' : STATUS[s] || App.status);
   const layar = App.powered && (App.game || App.radio || App.system);
   $('layar').hidden = !layar;
@@ -115,6 +123,7 @@ function detak() {
   A.lampu(App.lamp);
   A.keadaan(!App.powered ? 'sleep' : App.thinking ? 'thinking' : s === 'connecting' ? 'thinking' : s, App.level());
 }
+if (window.AndroidBridge) document.documentElement.classList.add('android');
 terapkan(true);
 setInterval(detak, 80);
 })();

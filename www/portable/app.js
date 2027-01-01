@@ -141,11 +141,48 @@ function onMessage(m) {
   else if (m.type === 'alert') alertText(m.status, m.message);
 }
 
+// ---------- kamera ----------
+let vision = null, memotret = false;
+async function potret(question, kamera) {
+  if (!window.AndroidBridge?.terlihat()) return 'Gagal: buka aplikasi Epin di layar dulu, kamera tidak dipakai dari latar belakang.';
+  if (!/^https?:\/\//.test(vision?.url || '')) return 'Gagal: server tidak menyediakan layanan penglihatan untuk perangkat ini.';
+  if (memotret) return 'Kamera sedang dipakai, tunggu sebentar.';
+  memotret = true;
+  const kotak = $('jepret'), video = $('jepretVideo'), hasil = $('jepretFoto'), ket = $('jepretKet');
+  const depan = String(kamera).toLowerCase() === 'depan';
+  let stream = null;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({video: {
+      facingMode: depan ? 'user' : 'environment', width: {ideal: 1280}, height: {ideal: 960}}});
+    kotak.classList.toggle('depan', depan);
+    hasil.hidden = true; video.hidden = false; kotak.hidden = false; ket.textContent = 'Siap-siap…';
+    video.srcObject = stream; await video.play();
+    await sleep(1500); // beri waktu mengarahkan kamera dan menyesuaikan cahaya
+    if (!video.videoWidth) throw new Error('gambar kosong');
+    const skala = Math.min(1, 800 / Math.max(video.videoWidth, video.videoHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.round(video.videoWidth * skala); c.height = Math.round(video.videoHeight * skala);
+    c.getContext('2d').drawImage(video, 0, 0, c.width, c.height);
+    const url = c.toDataURL('image/jpeg', 0.8);
+    stream.getTracks().forEach(t => t.stop()); stream = null;
+    hasil.src = url; hasil.hidden = false; video.hidden = true; ket.textContent = 'Sedang melihat…';
+    const r = await window.kirimFoto(vision.url, vision.token || '', String(question || 'Apa yang terlihat di foto ini?'), url.split(',')[1]);
+    if (!r.ok) return 'Gagal: layanan penglihatan menjawab HTTP ' + r.status;
+    return await r.text();
+  } catch (e) {
+    return e.name === 'NotAllowedError' ? 'Gagal: izin kamera ditolak. Izinkan Kamera di Info aplikasi E-Pin.' : 'Gagal memotret: ' + e.message;
+  } finally {
+    stream?.getTracks().forEach(t => t.stop());
+    video.srcObject = null; kotak.hidden = true; memotret = false;
+  }
+}
+
 // ---------- MCP ----------
 async function onMcp(p) {
   if (!p || p.id === undefined) return;
   const sock = ws;
   const reply = body => { if (ws === sock) send({type: 'mcp', payload: {jsonrpc: '2.0', id: p.id, ...body}}); };
+  if (p.method === 'initialize') vision = p.params?.capabilities?.vision || null;
   if (p.method === 'initialize') reply({result: {protocolVersion: '2024-11-05', capabilities: {tools: {}}, serverInfo: {name: 'epin', version: '2.6.1'}}});
   else if (p.method === 'tools/list') reply({result: {tools: window.TOOLS}});
   else if (p.method === 'tools/call') {
@@ -171,6 +208,7 @@ async function callTool(name, a) {
     case 'self.audio_speaker.set_volume':
       volume = Math.max(0, Math.min(100, Math.round(+a.volume) || 0)); store.set('volume', volume); if (gain) gain.gain.value = volume / 100;
       noticeUntil = performance.now() + 3000; status = 'Volume ' + volume; return true;
+    case 'self.camera.take_photo': return potret(a.question, a.kamera);
     case 'self.lamp.get_state': return {power: lamp};
     case 'self.lamp.turn_on': lamp = true; return true;
     case 'self.lamp.turn_off': lamp = false; return true;

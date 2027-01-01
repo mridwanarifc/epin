@@ -34,6 +34,11 @@ window.Audio = class {
   load() {}
 };
 
+window.kirimFoto = (url, token, question, jpeg) => new Promise((ok, fail) => {
+  const id = ++seq; pending.set(id, {ok, fail});
+  AndroidBridge.vision(id, url, token, question, jpeg);
+});
+
 window.__native = {
   done(id, status, body) {
     const p = pending.get(id); if (!p) return; pending.delete(id);
