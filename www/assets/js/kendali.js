@@ -49,11 +49,19 @@ gaya.textContent = `
 .kd-baris button{border:0;border-radius:99px;padding:8px 14px;font-weight:700;font-size:12.5px;background:#7c3aed;color:#fff;flex:none}
 .kd-baris button.ok{background:#14b8a624;color:#0d9488}
 .kd-baris button:disabled{background:var(--border);color:var(--text-muted)}
-.kd-bantu{margin-top:14px;padding:14px;border-radius:16px;background:#f59e0b1a;border:1px solid #f59e0b55;font-size:12.5px;line-height:1.55}
-.kd-bantu ol{padding-left:18px;margin:6px 0 10px}
-.kd-bantu button,.kd-tombol{width:100%;border:1px solid var(--border);border-radius:14px;padding:12px;font-weight:700;background:transparent;color:inherit}
-.kd-contoh{display:flex;flex-wrap:wrap;gap:6px}
-.kd-contoh span{font-size:12px;padding:7px 11px;border-radius:99px;background:#3b82f61a;color:var(--text-main)}
+.kd-bantu{position:relative;margin-top:14px;padding:16px;border-radius:18px;background:#f59e0b17;border:1px solid #f59e0b40;font-size:13px;line-height:1.7}
+.kd-bantu>b{display:block;font-size:14px;padding-right:30px}
+#modalKendali .kd-bantu>svg{position:absolute;top:16px;right:16px;color:#a16207}
+.kd-bantu ol{padding-left:20px;margin:8px 0 12px}
+.kd-bantu button{display:flex;justify-content:center;align-items:center;gap:8px;width:100%;border:1px solid var(--border);border-radius:14px;padding:14px;font-weight:700;background:transparent;color:inherit}
+.kd-judul.kd-ucap{justify-content:flex-start;gap:8px}
+#modalKendali .kd-ucap svg{color:#1d4ed8}
+.kd-contoh{display:flex;flex-wrap:wrap;gap:10px 8px}
+.kd-contoh span{font-size:13px;padding:9px 15px;border-radius:99px;background:#3b82f61a;color:var(--text-main)}
+.kd-tombol{display:flex;justify-content:center;align-items:center;gap:10px;width:100%;border:0;border-radius:16px;padding:18px 12px;font-weight:700;font-size:14px;background:#7c3aed;color:#fff}
+.kd-aman{display:flex;align-items:center;gap:12px;margin-top:14px;padding:16px;border:1px solid var(--border);border-radius:16px;font-size:12.5px;line-height:1.55}
+#modalKendali .kd-aman svg{width:26px;height:26px;color:#1e3a8a}
+html[data-theme="dark"] #modalKendali :is(.kd-ucap,.kd-aman) svg{color:#93c5fd}
 `;
 document.head.append(gaya);
 
@@ -70,15 +78,15 @@ modal.innerHTML = `<div class="modal-sheet">
 <div class="kd-judul">Izin <small id="kdHitung"></small></div>
 <div class="kd-garis"><i id="kdGaris"></i></div>
 <div id="kdDaftar"></div>
-<div class="kd-bantu" id="kdBantu" hidden><b>Muncul "App was denied access"?</b>
+<div class="kd-bantu" id="kdBantu" hidden>${ikon('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>')}<b>Muncul "App was denied access"?</b>
 <ol><li>Tutup pesannya, lalu ketuk tombol di bawah.</li><li>Ketuk titik tiga (⋮) di kanan atas.</li><li>Pilih <b>Izinkan setelan terbatas</b>, lalu kembali ke sini.</li></ol>
-<button type="button" id="kdInfo">Buka info aplikasi</button></div>
+<button type="button" id="kdInfo">Buka Info Aplikasi ${ikon('<path d="M14 4h6v6M20 4l-9 9M18 13v6H5V6h6"/>')}</button></div>
 <div id="kdApl" hidden><div class="kd-judul">Aplikasi yang boleh dibacakan</div><div id="kdAplDaftar"></div></div>
-<div class="kd-judul">Coba ucapkan ke Epin</div>
+<div class="kd-judul kd-ucap">${ikon('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>')}Coba ucapkan ke Epin</div>
 <div class="kd-contoh"><span>"Bacakan notifikasi"</span><span>"Kirim WA ke Budi: saya otw"</span><span>"Nyalakan senter HP"</span><span>"Cari HP saya"</span><span>"Ambil foto"</span></div>
-<div class="kd-judul">Lainnya</div>
-<button type="button" class="kd-tombol" id="kdTile">Pasang tombol Start/Stop di panel notifikasi</button>
-<p style="margin-top:10px;color:var(--text-muted);font-size:12px;line-height:1.5">Bank, dompet digital, autentikator, Pengaturan HP, dan pesan berisi OTP selalu diblokir.</p>
+<div class="kd-judul">Keamanan &amp; Privasi</div>
+<button type="button" class="kd-tombol" id="kdTile">${ikon('<path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 8H4c0-1 2-2 2-8M10 21h4M3 5l2-2M21 5l-2-2"/>')}Pasang tombol Start/Stop di panel notifikasi</button>
+<div class="kd-aman">${ikon('<path d="M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6zM8.500 12l2.500 2.500 4.500-4.500"/>')}<span>Bank, dompet digital, autentikator, Pengaturan HP, dan pesan berisi OTP selalu diblokir demi keamanan Anda.</span></div>
 </div>`;
 document.body.append(modal);
 
