@@ -34,21 +34,18 @@ public class HpTile extends TileService {
         else ubah();
     }
 
+    /** Ditekan: langsung nyalakan Kendali HP, lalu buka halaman Pengaturan > Kendali HP. */
     private void ubah() {
-        if (HpService.jalan(this)) {
-            HpService.matikan(this);
-        } else if (HpService.prefs(this).getString("device", "").isEmpty()) {
-            buka(); // belum tersambung: atur dulu di Pengaturan
-        } else {
-            HpService.nyalakan(this);
-        }
+        HpService.nyalakan(this);
         gambar();
+        buka();
     }
 
     @SuppressLint("StartActivityAndCollapseDeprecated")
     @SuppressWarnings("deprecation")
     private void buka() {
-        Intent i = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        Intent i = new Intent(this, MainActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("bukaKendali", true);
         if (Build.VERSION.SDK_INT >= 34) {
             startActivityAndCollapse(PendingIntent.getActivity(this, 0, i, PendingIntent.FLAG_IMMUTABLE));
         } else {

@@ -84,6 +84,8 @@ public class HpPlugin extends Plugin {
         r.put("keadaan", HpService.keadaan);
         r.put("izin", izin);
         r.put("aplikasi", aplikasi);
+        r.put("bukaKendali", MainActivity.perluBukaKendali);
+        MainActivity.perluBukaKendali = false; // sekali baca saja
         call.resolve(r);
     }
 
