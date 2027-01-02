@@ -34,11 +34,16 @@ public class HpTile extends TileService {
         else ubah();
     }
 
-    /** Ditekan: langsung nyalakan Kendali HP, lalu buka halaman Pengaturan > Kendali HP. */
+    /** Ditekan saat ON: langsung matikan koneksi & cabut aksesibilitas.
+     *  Ditekan saat OFF: nyalakan koneksi, lalu buka halaman Pengaturan > Kendali HP. */
     private void ubah() {
-        HpService.nyalakan(this);
+        if (HpService.jalan(this)) {
+            HpService.matikan(this);
+        } else {
+            HpService.nyalakan(this);
+            buka();
+        }
         gambar();
-        buka();
     }
 
     @SuppressLint("StartActivityAndCollapseDeprecated")
