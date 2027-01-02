@@ -1,4 +1,4 @@
-package id.cahyono.epindigital;
+package id.cahyono.epinai2;
 
 import android.accessibilityservice.AccessibilityService;
 import android.accessibilityservice.GestureDescription;
@@ -31,6 +31,15 @@ public class HpAkses extends AccessibilityService {
     public boolean onUnbind(android.content.Intent intent) {
         aktif = null;
         return super.onUnbind(intent);
+    }
+
+    /** Dipanggil saat pengguna mematikan Epin dari aplikasi: benar-benar mencabut status
+     *  aktif di Settings > Aksesibilitas, supaya aplikasi lain (mis. bank) tidak lagi
+     *  mendeteksinya sebagai layanan aksesibilitas yang enabled. Untuk menyalakannya lagi,
+     *  pengguna harus membuka Settings > Aksesibilitas secara manual (dibatasi oleh Android). */
+    static void matikan() {
+        HpAkses s = aktif;
+        if (s != null) s.disableSelf();
     }
 
     @Override
