@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kendali HP</title>
+<style>
+  :root{
+    color-scheme: light dark;
+    --bg:#ffffff; --text-main:#0f172a; --text-muted:#64748b; --border:#e2e8f0; --card:#f8fafc;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#0b1220; --text-main:#f1f5f9; --text-muted:#94a3b8; --border:#1e293b; --card:#111827; }
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; background:var(--bg); color:var(--text-main);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    padding:18px; padding-top:calc(18px + env(safe-area-inset-top,0px));
+    padding-bottom:calc(18px + env(safe-area-inset-bottom,0px));
+  }
+  svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+  .topbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
+  .topbar h1{font-size:19px;margin:0;font-weight:800}
+  #kdTutup{border:0;background:transparent;color:var(--text-muted);padding:6px;border-radius:10px}
+  .kd-hero{border-radius:22px;padding:18px;color:#fff;background:linear-gradient(135deg,#334155,#64748b);transition:background .3s}
+  .kd-hero.hidup{background:linear-gradient(135deg,#6d4aff,#3b82f6 55%,#14b8a6)}
+  .kd-hero.jeda{background:linear-gradient(135deg,#b45309,#f59e0b)}
+  .kd-atas{display:flex;align-items:center;gap:14px}
+  .kd-orb{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:#ffffff2e;flex:none}
+  .hidup .kd-orb{animation:kd 2s infinite}
+  @keyframes kd{0%{box-shadow:0 0 0 0 #ffffff80}80%,100%{box-shadow:0 0 0 14px #fff0}}
+  .kd-atas b{display:block;font-size:17px}
+  .kd-atas small{display:block;opacity:.88;font-size:12.5px;line-height:1.4}
+  .kd-atas>div:nth-child(2){flex:1}
+  .kd-saklar{appearance:none;-webkit-appearance:none;width:54px;height:32px;border-radius:99px;background:#0004;position:relative;flex:none;cursor:pointer;transition:background .2s}
+  .kd-saklar::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:left .2s}
+  .kd-saklar:checked{background:#ffffff66}
+  .kd-saklar:checked::after{left:25px}
+  .kd-saklar:disabled{opacity:.6}
+  .kd-alur{display:flex;justify-content:space-between;align-items:center;gap:4px;margin-top:16px;font-size:11.5px;font-weight:700}
+  .kd-alur span{padding:6px 10px;border-radius:99px;background:#ffffff26}
+  .kd-judul{display:flex;justify-content:space-between;align-items:center;margin:18px 0 8px;font-weight:800;font-size:14px}
+  .kd-judul small{color:var(--text-muted);font-weight:600}
+  .kd-garis{height:6px;border-radius:9px;background:var(--border);overflow:hidden;margin-bottom:6px}
+  .kd-garis i{display:block;height:100%;background:#14b8a6;transition:width .3s}
+  .kd-baris{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--border)}
+  .kd-baris .kd-ik{width:40px;height:40px;border-radius:13px;display:grid;place-items:center;background:#8b5cf61f;color:#7c3aed;flex:none}
+  .kd-baris>div{flex:1;min-width:0}
+  .kd-baris b{display:block;font-size:14px}
+  .kd-baris small{display:block;color:var(--text-muted);font-size:12px;line-height:1.35}
+  .kd-baris button{border:0;border-radius:99px;padding:8px 14px;font-weight:700;font-size:12.5px;background:#7c3aed;color:#fff;flex:none}
+  .kd-baris button.ok{background:#14b8a624;color:#0d9488}
+  .kd-baris button:disabled{background:var(--border);color:var(--text-muted)}
+  .kd-aman{display:flex;align-items:center;gap:12px;margin-top:14px;padding:16px;border:1px solid var(--border);border-radius:16px;font-size:12.5px;line-height:1.55}
+  .kd-aman svg{width:26px;height:26px;color:#1e3a8a;flex:none}
+  html[data-theme="dark"] .kd-aman svg, @media (prefers-color-scheme: dark){ .kd-aman svg{color:#93c5fd} }
+  .kd-belum{padding:18px;border:1px solid var(--border);border-radius:18px;font-size:13.5px;line-height:1.6}
+  .kd-belum button{margin-top:12px;width:100%;border:0;border-radius:14px;padding:14px;font-weight:700;font-size:14px;background:#7c3aed;color:#fff}
+  .kd-pesan{font-size:12px;color:#ef4444;margin-top:8px;min-height:14px}
+  .kd-muat{color:var(--text-muted);font-size:13px}
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <h1>Kendali HP</h1>
+    <button type="button" id="kdTutup" aria-label="Tutup">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+
+  <div id="kdMuat" class="kd-muat">Memuat…</div>
+
+  <div id="kdBelum" class="kd-belum" hidden>
+    Belum tersambung ke akun Epin di HP ini. Buka aplikasi utama dan masuk akun dulu sebelum menyalakan Kendali HP.
+    <button type="button" id="kdBukaUtama">Buka Aplikasi Epin</button>
+  </div>
+
+  <div id="kdIsi" hidden>
+    <div class="kd-hero" id="kdHero">
+      <div class="kd-atas">
+        <div class="kd-orb"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2h10v20H7zM11 18h2"/></svg></div>
+        <div><b id="kdNama">Nonaktif</b><small id="kdKet">Nyalakan agar Epin bisa memberi perintah ke HP ini</small></div>
+        <input type="checkbox" class="kd-saklar" id="kdSaklar" aria-label="Kendali HP">
+      </div>
+      <div class="kd-alur"><span>Epin Portable</span>→<span>Server E-Pin</span>→<span>HP ini</span></div>
+    </div>
+
+    <div class="kd-judul">Izin <small id="kdHitung"></small></div>
+    <div class="kd-garis"><i id="kdGaris"></i></div>
+    <div id="kdDaftar"></div>
+
+    <div class="kd-aman">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM8.5 12l2.5 2.5 4.5-4.5"/></svg>
+      <span>Bank, dompet digital, autentikator, Pengaturan HP, dan pesan berisi OTP selalu diblokir demi keamanan Anda.</span>
+    </div>
+    <div class="kd-pesan" id="kdPesan"></div>
+  </div>
+
+<script>
+(function () {
+'use strict';
+const C = window.Capacitor;
+if (!C || !C.isNativePlatform() || !C.Plugins.EpinHp) {
+  document.getElementById('kdMuat').textContent = 'Halaman ini hanya berjalan di dalam aplikasi Epin Android.';
+  return;
+}
+const Hp = C.Plugins.EpinHp, $ = id => document.getElementById(id);
+const ikon = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const IZIN = [
+  ['notif', 'Tampilkan notifikasi', 'Penanda bahwa kendali HP sedang aktif', '<path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 8H4c0-1 2-2 2-8M10 21h4"/>'],
+  ['akses', 'Akses notifikasi', 'Membacakan dan membalas WA, SMS, email', '<path d="M4 5h16v11H9l-5 4zM8 9h8M8 12h5"/>', true],
+  ['aksesibilitas', 'Aksesibilitas', 'Kirim WA otomatis dan menekan tombol', '<path d="M9 11V5a1.5 1.5 0 0 1 3 0v5l5 1.4a2 2 0 0 1 1.4 2.3L17.5 20H11l-5-6c-.8-1.2.7-2.4 1.8-1.4L9 14"/>', true],
+  ['kontak', 'Kontak', 'Mencari nomor dari nama', '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 15-5 16 0"/>'],
+  ['telepon', 'SMS & telepon', 'Mengirim SMS, menelepon, angkat panggilan', '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4c0 1-1 2-2 2C10 20 4 14 3 6c0-1 1-2 2-2"/>'],
+  ['kamera', 'Kamera', 'Mengambil foto', '<path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/>'],
+  ['overlay', 'Tampil di atas aplikasi', 'Membuka aplikasi, alarm, navigasi', '<rect x="3" y="3" width="13" height="13" rx="2"/><path d="M8 21h11a2 2 0 0 0 2-2V8"/>'],
+  ['senyap', 'Jangan Ganggu', 'Mengganti mode dering atau senyap', '<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>'],
+  ['baterai', 'Tanpa penghemat baterai', 'Agar tetap hidup di latar belakang', '<rect x="3" y="7" width="16" height="10" rx="2"/><path d="M22 11v2M7 10v4M11 10v4"/>'],
+];
+
+let data = null, sibuk = false, pesan = '';
+
+async function segarkan() {
+  data = await Hp.status();
+  $('kdMuat').hidden = true;
+
+  if (!data.tersambung) {
+    $('kdBelum').hidden = false;
+    $('kdIsi').hidden = true;
+    return;
+  }
+  $('kdBelum').hidden = true;
+  $('kdIsi').hidden = false;
+
+  const on = data.aktif, saklar = $('kdSaklar');
+  saklar.checked = on; saklar.disabled = sibuk || !data.didukung;
+  $('kdHero').className = 'kd-hero' + (on ? (data.jeda ? ' jeda' : ' hidup') : '');
+  $('kdNama').textContent = sibuk ? 'Menyambungkan…' : on ? (data.jeda ? 'Dijeda' : 'Aktif') : 'Nonaktif';
+  $('kdKet').textContent = pesan || (!data.didukung ? 'Perlu Android 8 ke atas' : on ? data.keadaan : 'Nyalakan agar Epin bisa memberi perintah ke HP ini');
+
+  const perlu = IZIN.filter(z => !(z[4] && !data.lengkap));
+  const ada = perlu.filter(z => data.izin[z[0]]).length;
+  $('kdHitung').textContent = ada + ' dari ' + perlu.length + ' aktif';
+  $('kdGaris').style.width = (ada / perlu.length * 100) + '%';
+
+  const tanda = IZIN.map(z => +data.izin[z[0]]).join('') + data.lengkap;
+  if ($('kdDaftar').dataset.t !== tanda) {
+    $('kdDaftar').dataset.t = tanda; $('kdDaftar').innerHTML = '';
+    for (const [k, nama, ket, d, khusus] of IZIN) {
+      const tak = khusus && !data.lengkap, beri = data.izin[k];
+      const el = document.createElement('div'); el.className = 'kd-baris';
+      el.innerHTML = `<span class="kd-ik">${ikon(d)}</span><div><b>${nama}</b><small>${tak ? 'Tidak ada di APK standar' : ket}</small></div><button type="button"${beri ? ' class="ok"' : ''}${tak ? ' disabled' : ''}>${tak ? '—' : beri ? '✓ Aktif' : 'Izinkan'}</button>`;
+      el.querySelector('button').onclick = () => Hp.buka({izin: k}).catch(e => { pesan = e.message; segarkan(); });
+      $('kdDaftar').append(el);
+    }
+  }
+}
+
+$('kdSaklar').onchange = async e => {
+  const on = e.target.checked; pesan = '';
+  try {
+    await Hp.aktifkan({on});
+    if (on && data && !data.izin.notif) await Hp.buka({izin: 'notif'});
+  } catch (err) { pesan = err.message; }
+  sibuk = false; segarkan();
+};
+$('kdBukaUtama').onclick = () => Hp.bukaUtama();
+$('kdTutup').onclick = () => Hp.tutup();
+
+segarkan();
+const jadwal = setInterval(segarkan, 1500);
+window.addEventListener('pagehide', () => clearInterval(jadwal));
+})();
+</script>
+</body>
+</html>

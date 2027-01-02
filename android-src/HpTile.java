@@ -49,8 +49,8 @@ public class HpTile extends TileService {
     @SuppressLint("StartActivityAndCollapseDeprecated")
     @SuppressWarnings("deprecation")
     private void buka() {
-        Intent i = new Intent(this, MainActivity.class)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("bukaKendali", true);
+        // Halaman tersendiri, lepas dari MainActivity/index.html.
+        Intent i = new Intent(this, KendaliActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         if (Build.VERSION.SDK_INT >= 34) {
             startActivityAndCollapse(PendingIntent.getActivity(this, 0, i, PendingIntent.FLAG_IMMUTABLE));
         } else {

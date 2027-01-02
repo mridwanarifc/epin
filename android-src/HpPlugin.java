@@ -84,8 +84,6 @@ public class HpPlugin extends Plugin {
         r.put("keadaan", HpService.keadaan);
         r.put("izin", izin);
         r.put("aplikasi", aplikasi);
-        r.put("bukaKendali", MainActivity.perluBukaKendali);
-        MainActivity.perluBukaKendali = false; // sekali baca saja
         call.resolve(r);
     }
 
@@ -156,6 +154,23 @@ public class HpPlugin extends Plugin {
         } catch (Exception e) {
             call.reject("Pengaturan ini tidak bisa dibuka di HP Anda");
         }
+    }
+
+    /** Dipanggil dari halaman Kendali HP mandiri (KendaliActivity) saat belum tersambung,
+     *  untuk mengarahkan pengguna masuk akun dulu di aplikasi utama. */
+    @PluginMethod
+    public void bukaUtama(PluginCall call) {
+        Intent i = new Intent(getContext(), MainActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        getContext().startActivity(i);
+        call.resolve();
+    }
+
+    /** Tombol tutup (X) di halaman Kendali HP mandiri. */
+    @PluginMethod
+    public void tutup(PluginCall call) {
+        if (getActivity() != null) getActivity().finish();
+        call.resolve();
     }
 
     @PluginMethod

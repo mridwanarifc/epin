@@ -1,6 +1,5 @@
 package id.cahyono.epindigital;
 
-import android.content.Intent;
 import android.os.Bundle;
 import android.view.ViewGroup;
 import android.webkit.JavascriptInterface;
@@ -14,16 +13,11 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
-    /** Diisi HpTile/HpService saat membuka app dari panel notifikasi: minta halaman
-     *  Pengaturan > Kendali HP langsung terbuka. Dibaca sekali oleh HpPlugin.status(). */
-    static volatile boolean perluBukaKendali;
-
     @Override
     public void onCreate(Bundle state) {
         registerPlugin(PortablePlugin.class);
         registerPlugin(HpPlugin.class);
         super.onCreate(state);
-        perluBukaKendali = getIntent().getBooleanExtra("bukaKendali", false);
 
         // Keyboard: kecilkan WebView setinggi keyboard agar halaman bisa digulir
         ViewCompat.setOnApplyWindowInsetsListener(getBridge().getWebView(), (v, wi) -> {
@@ -47,16 +41,5 @@ public class MainActivity extends BridgeActivity {
                 });
             }
         }, "EpinLayar");
-    }
-
-    @Override
-    public void onNewIntent(Intent intent) {
-        super.onNewIntent(intent);
-        setIntent(intent);
-        if (intent.getBooleanExtra("bukaKendali", false) && getBridge() != null) {
-            // Halaman sudah dimuat: langsung perintahkan JS membuka modalnya
-            runOnUiThread(() -> getBridge().getWebView().evaluateJavascript(
-                    "window.openModal && window.openModal('modalKendali')", null));
-        }
     }
 }

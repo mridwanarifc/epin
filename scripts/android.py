@@ -29,6 +29,11 @@ a='''    <activity android:name=".PortableActivity" android:exported="false"
             android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|keyboardHidden" />
 '''
+a+='''    <activity android:name=".KendaliActivity" android:exported="false"
+            android:launchMode="singleTask" android:taskAffinity="id.cahyono.epindigital.kendali"
+            android:theme="@style/AppTheme.NoActionBar"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|keyboardHidden" />
+'''
 a+='''    <service android:name=".HpService" android:exported="false" android:foregroundServiceType="specialUse">
         <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Menjalankan perintah dari perangkat Epin milik pengguna" />
@@ -70,7 +75,7 @@ open(m,'w').write(s)
 tujuan='android/app/src/main/java/id/cahyono/epindigital/'
 for f in ['MainActivity.java','PortableActivity.java','PortablePlugin.java','SuaraService.java','HpBangun.java','HpPanggil.java',
           'HpPlugin.java','HpService.java','HpTile.java','HpBoot.java','HpNotif.java','HpKontrol.java','HpFilter.java',
-          'HpAkses.java','HpFoto.java']:
+          'HpAkses.java','HpFoto.java','KendaliActivity.java']:
     shutil.copy('android-src/'+f,tujuan+f)
 for d,n in [('mdpi',48),('hdpi',72),('xhdpi',96),('xxhdpi',144),('xxxhdpi',192)]:
     for f in ['ic_launcher','ic_launcher_round']:
@@ -129,6 +134,7 @@ open('android/app/src/standar/AndroidManifest.xml','w').write('''<?xml version="
         <service android:name=".HpTile" tools:node="remove" />
         <receiver android:name=".HpBoot" tools:node="remove" />
         <activity android:name=".HpFoto" tools:node="remove" />
+        <activity android:name=".KendaliActivity" tools:node="remove" />
     </application>
 </manifest>
 ''')
