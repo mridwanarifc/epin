@@ -1,4 +1,4 @@
-package id.cahyono.epinai2;
+package id.cahyono.epindigital;
 
 import android.accessibilityservice.AccessibilityService;
 import android.accessibilityservice.GestureDescription;

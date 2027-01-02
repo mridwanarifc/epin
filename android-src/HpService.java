@@ -1,4 +1,4 @@
-package id.cahyono.epinai2;
+package id.cahyono.epindigital;
 
 import android.Manifest;
 import android.app.Notification;
